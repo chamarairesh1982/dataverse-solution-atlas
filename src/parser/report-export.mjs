@@ -154,7 +154,7 @@ export function exportAuditSarif(atlas) {
             tool: {
               driver: {
                 name: 'Dataverse Solution Atlas',
-                version: '0.5.0',
+                version: '1.0.0',
                 informationUri: 'https://dataverse-solution-atlas.web.app/',
                 rules: [...rulesById.values()],
               },

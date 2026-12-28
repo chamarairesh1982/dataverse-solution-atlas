@@ -1,0 +1,24 @@
+{
+  "severityOverrides": {
+    "MISSING_PUBLISHER_PREFIX": "high"
+  },
+  "suppressions": [
+    {
+      "ruleId": "DEPRECATED_XRM_PAGE",
+      "file": "WebResources/contoso_opportunity_form.js",
+      "reason": "Scheduled for Q1 2027 Unified Interface form migration (Ticket CRM-412)",
+      "expires": "2027-03-31"
+    }
+  ],
+  "customRules": [
+    {
+      "id": "ORG_FORBIDDEN_CONSOLE_LOG",
+      "title": "Leftover console.log statement in Dynamics 365 WebResource JS",
+      "severity": "medium",
+      "category": "maintainability",
+      "appliesTo": ["web_resource"],
+      "pattern": "\\bconsole\\.log\\s*\\(",
+      "remediation": "Remove debug console.log calls before promoting WebResources to Test/Production."
+    }
+  ]
+}

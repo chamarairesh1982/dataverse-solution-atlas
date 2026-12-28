@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generator": "dataverse-solution-atlas/0.5.0",
+  "generator": "dataverse-solution-atlas/1.0.0",
   "solution": {
     "uniqueName": "ContosoSalesGovernance",
     "displayName": "Contoso Sales Governance & Discount Control",

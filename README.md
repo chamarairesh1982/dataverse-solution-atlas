@@ -11,9 +11,11 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 
 ---
 
-## What It Detects & Maps (v0.5)
+## What It Detects & Maps (v1.0.0)
 
 - **17 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules, Model-Driven App Modules, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
+- **Offline `.zip` / Folder Drop + Live Dataverse Web API v9.2 Connector:** Drop raw `make.powerapps.com` `.zip` exports or unpacked folders 100% browser-locally, OR pull live read-only org metadata via `node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName>`.
+- **Custom Team Policies & Expiring Suppressions:** Drop a `dataverse-atlas.config.json` (see [`dataverse-atlas.config.example.json`](dataverse-atlas.config.example.json)) to add custom org regex rules, override severities, and record expiring CAB waivers (`SUPPRESSION_EXPIRED`).
 - **Multi-Solution Portfolio & Layer-Conflict Mapping:** Drop **multiple `.zip` solutions** in the browser (or pass `--source solA,solB` in CLI) to merge solutions and catch `CROSS_SOLUTION_LAYER_COLLISION` overlaps (Rule #19) before managed-layer conflicts break Test/Production.
 - **Before/After Code Fix Recipes + 1-Click AI Refactor Prompts:** Every finding includes tailored Before/After code patches and a grounded AI Refactor Prompt (accessible in the browser **Risks** tab, via `node src/cli.mjs fix`, and via **MCP tool #9 `get_fix_recipe`**).
 - **SARIF 2.1.0 Native GitHub Code Scanning + CAB Exports:** Export **SARIF 2.1.0** (`--format sarif` / `upload-sarif: 'true'` in [`action.yml`](action.yml)) for native inline PR annotations in GitHub, alongside Markdown CAB checklists, CSV ledgers, Printable A4 sheets, and [`templates/azure-pipelines-alm-gate.yml`](templates/azure-pipelines-alm-gate.yml).

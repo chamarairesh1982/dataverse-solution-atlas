@@ -8,12 +8,14 @@
  *   serve   --atlas <atlas.json> [--port 4180]
  *   mcp     --atlas <atlas.json>
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSolutionAtlas, writeAtlasObject, writeSolutionAtlas } from './parser/build-graph.mjs';
 import { mergeSolutionAtlases } from './parser/merge-atlases.mjs';
 import { diffAtlases } from './parser/diff-atlas.mjs';
 import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from './parser/report-export.mjs';
+import { fetchLiveDataverseSolution } from './live/fetch-dataverse.mjs';
 import { createAtlasEngine, loadAtlasFile } from './engine.mjs';
 import { startStdioServer } from './mcp-server.mjs';
 import { createHttpServer } from './mcp-http.mjs';
@@ -41,18 +43,19 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Dataverse Solution Atlas CLI (v0.5.0)
+  console.log(`Dataverse Solution Atlas CLI (v1.0.0)
 
 Usage:
-  node src/cli.mjs build   [--source ./solA,./solB] [--out ./data]
-  node src/cli.mjs audit   [--atlas ./data/atlas.json] [--fail-on critical|high|medium]
-  node src/cli.mjs report  [--atlas ./data/atlas.json] [--format md|csv|sarif]
-  node src/cli.mjs fix     [--atlas ./data/atlas.json] [--rule RULE_ID]
-  node src/cli.mjs diff    --base <v1-atlas.json> --target <v2-atlas.json> [--fail-on-new-risk]
-  node src/cli.mjs impact  [--atlas ./data/atlas.json] --component <id|name> [--depth 3]
-  node src/cli.mjs mermaid [--atlas ./data/atlas.json] [--component <id|name>] [--include-fields]
-  node src/cli.mjs serve   [--atlas ./data/atlas.json] [--port 4180]
-  node src/cli.mjs mcp     [--atlas ./data/atlas.json]
+  node src/cli.mjs build      [--source ./solA,./solB] [--config ./dataverse-atlas.config.json] [--out ./data]
+  node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName> [--use-az-cli] [--out ./data]
+  node src/cli.mjs audit      [--atlas ./data/atlas.json] [--fail-on critical|high|medium]
+  node src/cli.mjs report     [--atlas ./data/atlas.json] [--format md|csv|sarif]
+  node src/cli.mjs fix        [--atlas ./data/atlas.json] [--rule RULE_ID]
+  node src/cli.mjs diff       --base <v1-atlas.json> --target <v2-atlas.json> [--fail-on-new-risk]
+  node src/cli.mjs impact     [--atlas ./data/atlas.json] --component <id|name> [--depth 3]
+  node src/cli.mjs mermaid    [--atlas ./data/atlas.json] [--component <id|name>] [--include-fields]
+  node src/cli.mjs serve      [--atlas ./data/atlas.json] [--port 4180]
+  node src/cli.mjs mcp        [--atlas ./data/atlas.json]
 `);
 }
 
@@ -66,19 +69,43 @@ try {
     const sourceArg = String(flags.source || defaultSource);
     const out = flags.out || defaultOut;
     const sources = sourceArg.split(',').map((s) => s.trim()).filter(Boolean);
+    let policyConfig = null;
+    if (flags.config) {
+      policyConfig = JSON.parse(fs.readFileSync(path.resolve(flags.config), 'utf8'));
+    } else if (sources.length === 1) {
+      const autoCfg = path.join(path.resolve(sources[0]), 'dataverse-atlas.config.json');
+      if (fs.existsSync(autoCfg)) policyConfig = JSON.parse(fs.readFileSync(autoCfg, 'utf8'));
+    }
     const result =
       sources.length > 1
-        ? writeAtlasObject(mergeSolutionAtlases(sources.map((s) => buildSolutionAtlas(s))), out)
-        : writeSolutionAtlas(sources[0], out);
+        ? writeAtlasObject(mergeSolutionAtlases(sources.map((s) => buildSolutionAtlas(s, policyConfig))), out)
+        : writeSolutionAtlas(sources[0], out, policyConfig);
     const { atlas, manifest, atlasPath } = result;
     console.log(`Built Dataverse Solution Atlas for "${atlas.solution.uniqueName}" (v${atlas.solution.version})`);
     if (atlas.portfolio) {
       console.log(`  Portfolio: ${atlas.portfolio.solutionCount} solutions, ${atlas.portfolio.collisionCount} cross-solution layer collisions`);
     }
+    if (atlas.policyApplied) {
+      console.log(`  Policy  : ${atlas.policyApplied.customRuleCount} custom rules, ${atlas.policyApplied.suppressedCount} suppressed, ${atlas.policyApplied.expiredSuppressionCount} expired`);
+    }
     console.log(`  Nodes   : ${atlas.stats.nodeCount} (${JSON.stringify(atlas.stats.typeCounts)})`);
     console.log(`  Edges   : ${atlas.stats.edgeCount} (declared: ${atlas.stats.evidenceCounts.declared}, static_ref: ${atlas.stats.evidenceCounts.static_ref})`);
     console.log(`  Risks   : ${atlas.stats.riskSummary.total} (critical: ${atlas.stats.riskSummary.critical}, high: ${atlas.stats.riskSummary.high}, medium: ${atlas.stats.riskSummary.medium})`);
     console.log(`  ALM     : ${atlas.stats.riskSummary.almReadinessScore}/100 (${atlas.stats.riskSummary.grade})`);
+    console.log(`  SHA-256 : ${manifest.atlas.sha256}`);
+    console.log(`  Output  : ${atlasPath}`);
+  } else if (cmd === 'fetch-live') {
+    const atlas = await fetchLiveDataverseSolution({
+      envUrl: flags.env,
+      solutionName: flags.solution,
+      useAzCli: Boolean(flags['use-az-cli']),
+    });
+    const out = flags.out || defaultOut;
+    const { manifest, atlasPath } = writeAtlasObject(atlas, out);
+    console.log(`Fetched live Dataverse solution "${atlas.solution.uniqueName}" from ${atlas.liveSource.envUrl}`);
+    console.log(`  Nodes   : ${atlas.stats.nodeCount}`);
+    console.log(`  Edges   : ${atlas.stats.edgeCount}`);
+    console.log(`  Risks   : ${atlas.stats.riskSummary.total} (ALM ${atlas.stats.riskSummary.almReadinessScore}/100)`);
     console.log(`  SHA-256 : ${manifest.atlas.sha256}`);
     console.log(`  Output  : ${atlasPath}`);
   } else if (cmd === 'audit') {

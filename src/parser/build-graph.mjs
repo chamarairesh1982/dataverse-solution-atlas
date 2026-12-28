@@ -6,12 +6,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseSolutionDirectory } from './parse-solution.mjs';
 import { assembleAtlasFromParsed, computeBlastRadius } from './build-graph-core.mjs';
+import { applyPolicyConfig } from './policy-engine.mjs';
 
 export { computeBlastRadius };
 
-export function buildSolutionAtlas(sourceDir) {
+export function buildSolutionAtlas(sourceDir, policyConfig = null) {
   const parsed = parseSolutionDirectory(sourceDir);
-  return assembleAtlasFromParsed(parsed);
+  const atlas = assembleAtlasFromParsed(parsed);
+  if (policyConfig) {
+    return applyPolicyConfig(atlas, parsed.rawSources, policyConfig);
+  }
+  return atlas;
 }
 
 export function writeAtlasObject(atlas, outDir) {
@@ -40,7 +45,7 @@ export function writeAtlasObject(atlas, outDir) {
   return { atlas, manifest, atlasPath, manifestPath };
 }
 
-export function writeSolutionAtlas(sourceDir, outDir) {
-  const atlas = buildSolutionAtlas(sourceDir);
+export function writeSolutionAtlas(sourceDir, outDir, policyConfig = null) {
+  const atlas = buildSolutionAtlas(sourceDir, policyConfig);
   return writeAtlasObject(atlas, outDir);
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -15,6 +16,9 @@ import { diffAtlases } from '../src/parser/diff-atlas.mjs';
 import { mergeSolutionAtlases } from '../src/parser/merge-atlases.mjs';
 import { buildFixRecipe } from '../src/parser/fix-recipes.mjs';
 import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from '../src/parser/report-export.mjs';
+import { applyPolicyConfig } from '../src/parser/policy-engine.mjs';
+import { parseSolutionDirectory } from '../src/parser/parse-solution.mjs';
+import { fetchLiveDataverseSolution } from '../src/live/fetch-dataverse.mjs';
 import { formatPrCommentMarkdown } from '../scripts/pr-comment.mjs';
 import { createAtlasEngine } from '../src/engine.mjs';
 import { startStdioServer } from '../src/mcp-server.mjs';
@@ -427,4 +431,137 @@ test('merges multiple Dynamics 365 solutions and flags cross-solution managed la
   assert.ok(jsCollision, 'Should flag high-risk WebResource layer collision');
   assert.equal(jsCollision.severity, 'high');
   assert.ok(portfolio.risks.some((r) => r.ruleId === 'CROSS_SOLUTION_LAYER_COLLISION'));
+});
+
+test('applies custom team policy rules, severity overrides, and expiring suppressions', () => {
+  const parsed = parseSolutionDirectory(SAMPLE_DIR);
+  const baseAtlas = buildSolutionAtlas(SAMPLE_DIR);
+  const configured = applyPolicyConfig(
+    baseAtlas,
+    parsed.rawSources,
+    {
+      severityOverrides: {
+        MISSING_PUBLISHER_PREFIX: 'critical',
+        SECURITY_ROLE_GLOBAL_DELETE: 'off',
+      },
+      suppressions: [
+        {
+          ruleId: 'DEPRECATED_XRM_PAGE',
+          file: 'WebResources/contoso_opportunity_form.js',
+          reason: 'Scheduled Unified Interface migration',
+          expires: '2027-06-30',
+        },
+        {
+          ruleId: 'COLUMNSET_ALL_COLUMNS',
+          file: 'Plugins/AccountSyncPlugin.cs',
+          reason: 'Old legacy waiver',
+          expires: '2025-01-01',
+        },
+      ],
+      customRules: [
+        {
+          id: 'ORG_CUSTOM_VIP_CHECK',
+          title: 'Hardcoded VIP variable naming pattern',
+          severity: 'high',
+          category: 'maintainability',
+          appliesTo: ['web_resource'],
+          pattern: 'VIP_ACCOUNT_ID',
+          remediation: 'Move VIP flag to Dataverse metadata.',
+        },
+      ],
+    },
+    new Date('2026-12-28T00:00:00Z')
+  );
+
+  assert.equal(configured.policyApplied.suppressedCount, 1);
+  assert.equal(configured.policyApplied.expiredSuppressionCount, 1);
+  assert.ok(!configured.risks.some((r) => r.ruleId === 'DEPRECATED_XRM_PAGE'), 'Active suppression should move finding to suppressedRisks');
+  assert.ok(!configured.risks.some((r) => r.ruleId === 'SECURITY_ROLE_GLOBAL_DELETE'), 'Off override should remove rule');
+  assert.equal(configured.risks.find((r) => r.ruleId === 'MISSING_PUBLISHER_PREFIX')?.severity, 'critical');
+  assert.ok(configured.risks.some((r) => r.ruleId === 'SUPPRESSION_EXPIRED'), 'Expired suppression must trigger warning');
+  assert.ok(configured.risks.some((r) => r.ruleId === 'ORG_CUSTOM_VIP_CHECK'), 'Custom regex rule should trigger');
+});
+
+test('fetchLiveDataverseSolution pulls read-only Web API v9.2 metadata into a full atlas', async () => {
+  const mockServer = http.createServer((req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer test-token-123');
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    const url = req.url || '';
+    if (url.includes('/solutions?')) {
+      res.end(
+        JSON.stringify({
+          value: [
+            {
+              solutionid: '11111111-1111-1111-1111-111111111111',
+              uniquename: 'LiveContosoCore',
+              friendlyname: 'Live Contoso Core',
+              version: '2.1.0.0',
+              ismanaged: true,
+              publisherid: { uniquename: 'contoso', customizationprefix: 'contoso' },
+            },
+          ],
+        })
+      );
+      return;
+    }
+    if (url.includes('/EntityDefinitions?')) {
+      res.end(
+        JSON.stringify({
+          value: [
+            {
+              LogicalName: 'account',
+              DisplayName: { UserLocalizedLabel: { Label: 'Account' } },
+              Attributes: [
+                { LogicalName: 'creditlimit', AttributeType: 'Money', DisplayName: { UserLocalizedLabel: { Label: 'Credit Limit' } } },
+              ],
+            },
+          ],
+        })
+      );
+      return;
+    }
+    if (url.includes('/sdkmessageprocessingsteps?')) {
+      res.end(
+        JSON.stringify({
+          value: [
+            {
+              name: 'LivePlugin: Update of account',
+              stage: 40,
+              mode: 0,
+              filteringattributes: '',
+              sdkmessageid: { name: 'Update' },
+              plugintypeid: { typename: 'Contoso.LiveAccountPlugin' },
+              sdkmessagefilterid: { primaryobjecttypecode: 'account' },
+            },
+          ],
+        })
+      );
+      return;
+    }
+    if (url.includes('/webresourceset?')) {
+      const js = Buffer.from('function onLoad(){ Xrm.Page.getAttribute("creditlimit"); }', 'utf8').toString('base64');
+      res.end(JSON.stringify({ value: [{ name: 'contoso_live.js', webresourcetype: 3, content: js }] }));
+      return;
+    }
+    res.end(JSON.stringify({ value: [] }));
+  });
+
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const { port } = mockServer.address();
+  try {
+    const atlas = await fetchLiveDataverseSolution({
+      envUrl: `http://127.0.0.1:${port}`,
+      solutionName: 'LiveContosoCore',
+      token: 'test-token-123',
+    });
+    assert.equal(atlas.solution.uniqueName, 'LiveContosoCore');
+    assert.equal(atlas.solution.managed, true);
+    assert.equal(atlas.liveSource.mode, 'dataverse-web-api-v9.2-readonly');
+    assert.ok(atlas.nodes.some((n) => n.id === 'table:account'));
+    assert.ok(atlas.nodes.some((n) => n.id === 'web_resource:contoso_live.js'));
+    assert.ok(atlas.risks.some((r) => r.ruleId === 'UNFILTERED_UPDATE_PLUGIN'));
+    assert.ok(atlas.risks.some((r) => r.ruleId === 'DEPRECATED_XRM_PAGE'));
+  } finally {
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
 });

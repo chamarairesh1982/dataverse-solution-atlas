@@ -47,20 +47,15 @@ GitHub's public API does not allow changing profile pins programmatically, so up
 
 2. **The Design Principle: Every Edge Needs a `file:line` Receipt**
    - Explain why you separated **`declared` metadata** (`Entity.xml`, `SdkMessageProcessingSteps/*.xml`, `Workflows/*.json`, `Workflows/*.xaml`, `customapi.xml`, `RibbonDiff.xml`, `ControlManifest.xml`) from **`static_ref` code references** (C# `GetAttributeValue`, `ColumnSet`, `Xrm.WebApi`, Flow expressions).
-   - Highlight the **10 automated ALM & anti-pattern checks** (`UNFILTERED_UPDATE_PLUGIN`, `SYNC_HTTP_IN_PLUGIN`, `HARDCODED_ENVIRONMENT_URL`, `COLUMNSET_ALL_COLUMNS`, `HARDCODED_VALIDATION`, `HARDCODED_GUID`, `UNFILTERED_DATAVERSE_FLOW_TRIGGER`, `DEPRECATED_XRM_PAGE`, `RIBBON_ORPHAN_WEBRESOURCE`, `CUSTOM_API_MISSING_PLUGIN_TYPE`).
+   - Highlight the **19 built-in automated ALM & security checks + Custom Team Policy Engine** (`UNFILTERED_UPDATE_PLUGIN`, `SYNC_HTTP_IN_PLUGIN`, `HARDCODED_ENVIRONMENT_URL`, `FLOW_INFINITE_LOOP_RISK`, `COLUMNSET_ALL_COLUMNS`, `RETRIEVEMULTIPLE_NO_TOPCOUNT`, `HARDCODED_VALIDATION`, `HARDCODED_GUID`, `UNFILTERED_DATAVERSE_FLOW_TRIGGER`, `RIBBON_ORPHAN_WEBRESOURCE`, `FLOW_UNMANAGED_CONNECTION_REF`, `POWER_PAGES_FETCHXML_NO_COUNT`, `POWER_PAGES_LIQUID_UNESCAPED_OUTPUT`, `DEPRECATED_XRM_PAGE`, `CUSTOM_API_MISSING_PLUGIN_TYPE`, `SECURITY_ROLE_GLOBAL_DELETE`, `MISSING_PUBLISHER_PREFIX`, `BUSINESS_RULE_JS_CONFLICT`, `CROSS_SOLUTION_LAYER_COLLISION`) plus `dataverse-atlas.config.json` expiring CAB waivers.
 
-3. **Zero-Upload Privacy + CI/CD Diff Gates**
-   - Show the 3-command local workflow:
-     ```sh
-     pac solution unpack --zipfile ./MySolution.zip --folder ./unpacked
-     node src/cli.mjs build --source ./unpacked --out ./out
-     node src/cli.mjs audit --atlas ./out/atlas.json --fail-on critical
-     ```
-   - Mention the new **`diff` command** (`node src/cli.mjs diff --base v1.json --target v2.json --fail-on-new-risk`) for PR gates, plus the **⬆ Load atlas.json** button on https://dataverse-solution-atlas.web.app/ so engineers can explore client solutions visually with **zero server uploads**.
+3. **Zero-Upload Browser `.zip` Drop + Live Dataverse Connector + SARIF 2.1.0 CI/CD Gates**
+   - Drop any raw `make.powerapps.com` `.zip` export (or multiple `.zip`s for Multi-Solution Portfolio layer-collision mapping!) directly onto https://dataverse-solution-atlas.web.app/ — parsed 100% client-side via native `DecompressionStream` with zero uploads.
+   - Or run the CLI offline (`node src/cli.mjs build --source ./unpacked`) or live against Dataverse Web API v9.2 (`node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution MySolution`), export **SARIF 2.1.0** for native GitHub inline PR annotations, or drop `templates/azure-pipelines-alm-gate.yml` into Azure DevOps.
 
-4. **Grounding AI Coding Agents with Read-Only MCP**
+4. **Grounding AI Coding Agents with 9 Read-Only MCP Tools & Before/After Fix Recipes**
    - Connect back to your Blogger MCP + Dataverse writing.
-   - Show the 1-line `claude mcp add` command and the 8 read-only MCP tools (`trace_field_usage`, `analyze_blast_radius`, `check_alm_readiness`, `export_mermaid_diagram`, etc.), plus the optional Cloudflare Worker (`worker/mcp-worker.mjs`) for remote Streamable HTTP MCP.
+   - Highlight the live public Cloudflare Worker MCP (`https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp`), the 9 read-only tools (including `get_fix_recipe` with graph-derived `ColumnSet` / `FilteringAttributes` patches and 1-click AI Refactor Prompts), and the 1-line `claude mcp add` local stdio setup.
 
 ---
 
@@ -68,16 +63,19 @@ GitHub's public API does not allow changing profile pins programmatically, so up
 
 > In Dynamics 365 & Power Platform, touching one column like `opportunity.discountpercentage` can quietly break a C# plugin, a Power Automate trigger, a BPF stage, a PCF control, a Ribbon command, and a legacy `Xrm.Page` script all at once.
 >
-> So I built **Dataverse Solution Atlas** — a zero-dependency open-source tool (Node.js 22+) that turns any `pac solution unpack` folder into:
-> - A 5-lane **Dependency & Blast-Radius Graph** where every edge cites an exact `file:line` receipt
-> - A **10-rule ALM & Hardcoded-Validation Auditor** (catching `ColumnSet(true)`, unfiltered `Update` plugins, hardcoded GUIDs, hardcoded `.crm*.dynamics.com` URLs, orphan Ribbon `$webresource:` scripts & more)
-> - A **Snapshot Diff CLI** for PR gates (`--fail-on-new-risk`)
-> - A **Read-Only MCP Server** (stdio + Cloudflare Worker HTTP) so Claude Code / Codex / Antigravity check blast radius before touching CRM code
+> So I built **Dataverse Solution Atlas v1.0** — a zero-dependency open-source tool (Node.js 22+) that turns any exported `make.powerapps.com` `.zip`, unpacked solution folder, or live Dataverse org into:
+> - A 5-lane **Dependency & Blast-Radius Graph** across **17 component types** where every edge cites an exact `file:line` receipt
+> - A **19-rule ALM & Security Auditor** (catching `ColumnSet(true)`, unfiltered `Update` plugins, Power Automate infinite loops, Power Pages Liquid XSS, hardcoded Dev URLs, orphan Ribbon scripts & **Multi-Solution Layer Collisions**) + custom team policies
+> - **Before/After Code Fix Recipes**, **OASIS SARIF 2.1.0** (native GitHub inline PR annotations), **Azure DevOps ALM Gate** template, and printable **A4 CAB Sign-Off Reports**
+> - A **9-Tool Read-Only MCP Server** (stdio + live Cloudflare Worker HTTP) so Claude Code / Codex / Antigravity verify blast radius before touching CRM code
 >
-> Try the live interactive explorer (or load your own `atlas.json` 100% browser-locally with zero uploads):
+> Drag & drop your own `.zip` right in the browser (100% client-side, zero uploads):
 > https://dataverse-solution-atlas.web.app/
 >
-> Open-source MIT repo:
+> Live Remote HTTP MCP:
+> https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp
+>
+> Open-source MIT repo (v1.0.0):
 > https://github.com/chamarairesh1982/dataverse-solution-atlas
 >
 > #Dynamics365 #Dataverse #PowerPlatform #ALM #MCP #OpenSource
