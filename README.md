@@ -12,7 +12,7 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 
 ---
 
-## What It Detects & Maps (v1.3.0)
+## What It Detects & Maps (v1.4.0)
 
 - **18 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges & `Formulas/*.xaml` calculated formula annotations), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules (including Microsoft `ClientActivities` XAML), Model-Driven App Modules, Canvas Apps, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
 - **Direct `.zip` & Unpacked Folder Support (Browser + CLI + GitHub Action):** Drop raw `make.powerapps.com` `.zip` exports (single or multi-solution portfolio) 100% browser-locally, run `node src/cli.mjs build --source ./MySolution.zip` directly with zero `pac solution unpack`, OR pull live read-only org metadata via `node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName>`.
@@ -42,6 +42,7 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
   18. `BUSINESS_RULE_JS_CONFLICT` *(Medium)* — Business Rule and client JS WebResource both target the same column
   19. `CROSS_SOLUTION_LAYER_COLLISION` *(High / Medium)* — Two or more solutions modify the same Dataverse component across managed/unmanaged layers
   20. `UNMANAGED_ACTIVE_LAYER_OVERRIDE` *(Critical)* — Unmanaged `Active` customization layer (`msdyn_componentlayer`) overrides a Managed component in Test/Prod, silently masking future managed upgrades
+- **XrmToolBox Plugin (C# WebView2) & VS Code Extension (v1.4.0):** Native C# `.NET 4.8` XrmToolBox plugin ([`integrations/xrmtoolbox/`](integrations/xrmtoolbox/README.md)) connecting directly to your authenticated Dataverse org (`ExportSolutionRequest` + live `msdyn_componentlayer` Active Layer checks) AND offline VS Code Explorer extension ([`integrations/vscode-extension/`](integrations/vscode-extension/README.md)), both sharing the exact same Web Explorer via `postMessage`.
 - **Zero-Dependency Read-Only MCP (9 Tools):** Local stdio (`src/mcp-server.mjs`), local Streamable HTTP (`src/mcp-http.mjs`), Cloudflare Worker remote HTTP (`worker/mcp-worker.mjs`), and reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
 
 ---
@@ -55,7 +56,8 @@ Read the complete 6-part handbook in **[`docs/wiki/Home.md`](docs/wiki/Home.md)*
 3. **[19 Built-In Rules & Custom Team Policies](docs/wiki/Rules-and-Custom-Policies.md)** — Full rule catalog + `dataverse-atlas.config.json` custom regex rules, overrides, and expiring CAB waivers.
 4. **[CI/CD: GitHub Actions (SARIF 2.1.0) & Azure DevOps](docs/wiki/CI-CD-GitHub-Actions-and-Azure-DevOps.md)** — Inline PR Code Scanning annotations, PR diff comments, and Azure DevOps pipeline template.
 5. **[MCP & AI Coding Agents Guide](docs/wiki/MCP-and-AI-Agents-Guide.md)** — All 9 read-only MCP tools for Claude Code, Codex, Antigravity, and Cursor.
-6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **22/22 automated test suites** (all 20 rules, nested `.msapp` Power Fx, child flows, active layers, direct `.zip` CLI) + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
+6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **23/23 automated test suites** (all 20 rules, nested `.msapp` Power Fx, child flows, active layers, direct `.zip` CLI, XrmToolBox & VS Code integration) + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
+7. **[XrmToolBox Plugin, VS Code Extension & npm Distribution](docs/wiki/XrmToolBox-VSCode-and-npm-Distribution.md)** — Build/sideload the C# WebView2 XrmToolBox plugin, package the VS Code extension, and publish to npm / NuGet.org.
 
 | Official Microsoft CoE Solution (`CoEStarterKit-February2026`) | Packaging | Size | Parse Time | Nodes | Edges | Risks / SARIF |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |

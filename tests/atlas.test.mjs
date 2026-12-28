@@ -1413,3 +1413,41 @@ test('Phase 2: nested .msapp Power Fx/DataSources, child-flow & Display Name env
     'Expected fetchLiveDataverseSolution to flag msdyn_componentlayers Active overrides on Managed solutions'
   );
 });
+
+test('Phase 3: XrmToolBox C# plugin, VS Code extension, and WebView Host Bridge are valid and in sync', () => {
+  const appJs = fs.readFileSync(path.join(ROOT, 'web', 'app.js'), 'utf8');
+  assert.ok(appJs.includes('dataverse-atlas:load-zip'), 'Missing host bridge load-zip handler');
+  assert.ok(appJs.includes('dataverse-atlas:load-atlas'), 'Missing host bridge load-atlas handler');
+  assert.ok(appJs.includes('dataverse-atlas:ready'), 'Missing host bridge ready signal');
+  assert.ok(appJs.includes('window.chrome?.webview'), 'Missing XrmToolBox WebView2 listener');
+
+  const csproj = fs.readFileSync(
+    path.join(ROOT, 'integrations', 'xrmtoolbox', 'DataverseSolutionAtlas.XrmToolBox.csproj'),
+    'utf8'
+  );
+  assert.ok(csproj.includes('<TargetFramework>net48</TargetFramework>'));
+  assert.ok(csproj.includes('XrmToolBoxPackage'));
+  assert.ok(csproj.includes('Microsoft.Web.WebView2'));
+
+  const nuspec = fs.readFileSync(
+    path.join(ROOT, 'integrations', 'xrmtoolbox', 'DataverseSolutionAtlas.XrmToolBox.nuspec'),
+    'utf8'
+  );
+  assert.ok(nuspec.includes('<tags>XrmToolBox'));
+
+  const pluginCtrl = fs.readFileSync(
+    path.join(ROOT, 'integrations', 'xrmtoolbox', 'AtlasPluginControl.cs'),
+    'utf8'
+  );
+  assert.ok(pluginCtrl.includes('ExportSolutionRequest'));
+  assert.ok(pluginCtrl.includes('msdyn_componentlayer'));
+  assert.ok(pluginCtrl.includes('dataverse-atlas:load-zip'));
+
+  const vsPkg = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'integrations', 'vscode-extension', 'package.json'), 'utf8')
+  );
+  assert.equal(vsPkg.contributes.commands[0].command, 'dataverseAtlas.inspectSolution');
+
+  // Verify extension.js parses cleanly with Node syntax check (`node --check`)
+  execFileSync(process.execPath, ['--check', path.join(ROOT, 'integrations', 'vscode-extension', 'extension.js')]);
+});

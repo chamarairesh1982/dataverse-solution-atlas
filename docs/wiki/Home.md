@@ -1,6 +1,6 @@
 # Dataverse Solution Atlas Wiki
 
-Welcome to the official documentation & usage handbook for **Dataverse Solution Atlas (`v1.3.0`)** — a zero-dependency Microsoft Dynamics 365 & Power Platform Solution Knowledge Graph, Blast-Radius Explorer, 20-Rule ALM/Security Auditor, and 9-Tool Read-Only MCP Server.
+Welcome to the official documentation & usage handbook for **Dataverse Solution Atlas (`v1.4.0`)** — a zero-dependency Microsoft Dynamics 365 & Power Platform Solution Knowledge Graph, Blast-Radius Explorer, 20-Rule ALM/Security Auditor, XrmToolBox/VS Code Integration, and 9-Tool Read-Only MCP Server.
 
 - **Live Browser Explorer (Zero Install, 100% Client-Side):** https://dataverse-solution-atlas.web.app/
 - **Live Remote HTTP MCP (Cloudflare Workers):** `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp`
@@ -17,7 +17,8 @@ Welcome to the official documentation & usage handbook for **Dataverse Solution 
 | **[3. 20 Built-In Rules & Custom Team Policies](Rules-and-Custom-Policies.md)** | Complete catalog of all 20 ALM, performance, hardcoded-validation, Power Pages, layer-collision, and Active-Layer override rules plus `dataverse-atlas.config.json` custom rules, severity overrides, and expiring CAB waivers. |
 | **[4. CI/CD: GitHub Actions (SARIF 2.1.0) & Azure DevOps](CI-CD-GitHub-Actions-and-Azure-DevOps.md)** | Drop-in GitHub Action (`action.yml`) with native inline PR Code Scanning annotations, PR diff comments, and Azure DevOps Power Platform ALM pipeline template. |
 | **[5. MCP & AI Coding Agents Guide](MCP-and-AI-Agents-Guide.md)** | Grounding Claude Code, Codex, Antigravity, and Cursor with all 9 read-only MCP tools (stdio, local HTTP, Cloudflare Worker) and `SKILL.md`. |
-| **[6. Testing Matrix & Official Microsoft CoE Benchmarks](Testing-and-Microsoft-Benchmarks.md)** | Published benchmark results across **7 official Microsoft CoE Starter Kit Managed & Unmanaged `.zip` solutions** (up to 28.9 MB / 1,924 nodes / 3,240 edges) and our **22-suite** automated test matrix. |
+| **[6. Testing Matrix & Official Microsoft CoE Benchmarks](Testing-and-Microsoft-Benchmarks.md)** | Published benchmark results across **7 official Microsoft CoE Starter Kit Managed & Unmanaged `.zip` solutions** (up to 28.9 MB / 1,924 nodes / 3,240 edges) and our **23-suite** automated test matrix. |
+| **[7. XrmToolBox Plugin, VS Code Extension & npm Distribution](XrmToolBox-VSCode-and-npm-Distribution.md)** | Build & sideload the native C# WebView2 XrmToolBox plugin, package the VS Code extension (`.vsix`), publish to npm, and integrate via the `postMessage` Host Bridge. |
 
 ---
 

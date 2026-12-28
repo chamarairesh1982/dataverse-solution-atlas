@@ -1,0 +1,49 @@
+{
+  "name": "dataverse-solution-atlas-vscode",
+  "displayName": "Dataverse Solution Atlas",
+  "description": "Right-click any Dynamics 365 / Power Platform .zip or unpacked solution folder to inspect its citation-pinned dependency graph, blast radius, nested .msapp Power Fx references, and 20 ALM/security rules offline inside VS Code.",
+  "version": "1.4.0",
+  "publisher": "chamarairesh1982",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chamarairesh1982/dataverse-solution-atlas"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Visualization",
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "dynamics-365",
+    "dataverse",
+    "power-platform",
+    "alm",
+    "blast-radius",
+    "knowledge-graph"
+  ],
+  "activationEvents": [
+    "onCommand:dataverseAtlas.inspectSolution"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "dataverseAtlas.inspectSolution",
+        "title": "Dataverse Solution Atlas: Inspect Solution Graph & 20 ALM Rules"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "dataverseAtlas.inspectSolution",
+          "when": "explorerResourceIsFolder || resourceExtname == .zip",
+          "group": "navigation@99"
+        }
+      ]
+    }
+  }
+}

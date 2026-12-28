@@ -5,7 +5,7 @@
   "atlas": {
     "file": "atlas.json",
     "bytes": 131773,
-    "sha256": "fa1b3cfcd1f54edbd823074e266cdf5d6660e4f5ce038618ef44e9f3500aa6c1"
+    "sha256": "65ceebf17d83e024f81e21b9adc2bb7eb233c8645124960e09b8ffee4ad45ffa"
   },
   "stats": {
     "sourceFilesScanned": 27,

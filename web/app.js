@@ -1258,9 +1258,71 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     applyAtlas(atlas);
   }
 
+  async function handleHostMessage(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    if (payload.type === 'dataverse-atlas:load-atlas' && payload.atlas) {
+      applyAtlas(payload.atlas, payload.sourceNote || 'Loaded from host extension');
+      $('#reset-sample-btn').hidden = false;
+      showToast(`Loaded ${payload.atlas.stats?.nodeCount || 0} nodes from host`);
+      return;
+    }
+    if (payload.type === 'dataverse-atlas:load-zip' && payload.base64Zip) {
+      const t0 = performance.now();
+      const name = payload.fileName || 'Solution.zip';
+      showToast(`Unzipping ${name} from host…`, 0);
+      await new Promise((r) => setTimeout(r, 16));
+      const binary = atob(payload.base64Zip);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const fileMap = await extractZipTextFiles(bytes.buffer);
+      if (Array.isArray(payload.activeLayers) && payload.activeLayers.length > 0) {
+        fileMap.set('Other/ActiveLayers.json', JSON.stringify({ value: payload.activeLayers }, null, 2));
+      }
+      const parsed = buildSolutionAtlasFromFiles(fileMap, name.replace(/\.zip$/i, ''));
+      applyAtlas(parsed, payload.sourceNote || `Host ZIP: ${name} (100% local)`);
+      $('#reset-sample-btn').hidden = false;
+      const ms = Math.round(performance.now() - t0);
+      showToast(`Loaded ${parsed.stats.nodeCount} nodes · ${parsed.stats.riskSummary.total} risks in ${ms}ms`);
+    }
+  }
+
+  function bindHostBridge() {
+    window.addEventListener('message', (ev) => {
+      handleHostMessage(ev.data).catch((err) => {
+        $('#sol-subtitle').textContent = `Host load error: ${err.message}`;
+      });
+    });
+    if (window.chrome?.webview) {
+      window.chrome.webview.addEventListener('message', (ev) => {
+        const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        handleHostMessage(data).catch((err) => {
+          $('#sol-subtitle').textContent = `XrmToolBox load error: ${err.message}`;
+        });
+      });
+    }
+  }
+
+  function notifyHostReady() {
+    const msg = { type: 'dataverse-atlas:ready', version: '1.4.0' };
+    try {
+      if (window.chrome?.webview) {
+        window.chrome.webview.postMessage(msg);
+      } else if (typeof window.acquireVsCodeApi === 'function') {
+        const vscode = window.acquireVsCodeApi();
+        vscode.postMessage(msg);
+      } else if (window.parent && window.parent !== window) {
+        window.parent.postMessage(msg, '*');
+      }
+    } catch {
+      // Standalone browser mode
+    }
+  }
+
   async function init() {
     bindEvents();
+    bindHostBridge();
     await loadSampleAtlas();
+    notifyHostReady();
   }
 
   init().catch((err) => {

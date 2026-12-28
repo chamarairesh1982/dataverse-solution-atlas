@@ -2,6 +2,10 @@ node_modules/
 dist/
 .firebase/
 .wrangler/
+integrations/xrmtoolbox/bin/
+integrations/xrmtoolbox/obj/
+integrations/xrmtoolbox/wwwroot/
+integrations/vscode-extension/media/
 .DS_Store
 Thumbs.db
 *.log

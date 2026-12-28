@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>DataverseSolutionAtlas.XrmToolBox</AssemblyName>
+    <RootNamespace>DataverseSolutionAtlas.XrmToolBox</RootNamespace>
+    <Version>1.4.0</Version>
+    <Authors>Chamara Iresh</Authors>
+    <Company>Chamara Iresh</Company>
+    <Product>Dataverse Solution Atlas for XrmToolBox</Product>
+    <Description>Citation-first Dynamics 365 &amp; Dataverse Solution Knowledge Graph, Blast-Radius Explorer, 20-Rule ALM/Security Auditor (including live Active Layer overrides), and Nested .msapp Analyzer inside XrmToolBox.</Description>
+    <Copyright>Copyright (c) 2026 Chamara Iresh (MIT)</Copyright>
+    <LangVersion>latest</LangVersion>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="XrmToolBoxPackage" Version="1.2025.7.71" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3351.48" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('wwwroot')">
+    <Content Include="wwwroot\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>
