@@ -29,6 +29,7 @@ GitHub's public API does not allow changing profile pins programmatically, so up
 
 **Links to embed near the top:**
 - Live Interactive Explorer (100% browser-local privacy): https://dataverse-solution-atlas.web.app/
+- Public Read-Only Streamable HTTP MCP (Cloudflare Workers): `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp`
 - Open-Source GitHub Repo (MIT, zero dependencies): https://github.com/chamarairesh1982/dataverse-solution-atlas
 
 **Suggested Article Structure (tie directly to your existing posts):**

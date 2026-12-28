@@ -3,6 +3,7 @@
 **Citation-first Microsoft Dynamics 365 & Power Platform Solution Knowledge Graph, Blast-Radius Explorer, ALM Risk Auditor, and Read-Only MCP Server.**
 
 - **Live Explorer (Firebase Hosting):** https://dataverse-solution-atlas.web.app/
+- **Public Remote HTTP MCP (Cloudflare Workers):** `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp` ([Health Check](https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/healthz))
 - **Repository:** https://github.com/chamarairesh1982/dataverse-solution-atlas
 - **Browser-Local Privacy:** Open the hosted explorer to inspect the built-in `ContosoSalesGovernance` sample or click **⬆ Load atlas.json** to explore your own locally generated `atlas.json` 100% client-side (zero files uploaded to any server).
 

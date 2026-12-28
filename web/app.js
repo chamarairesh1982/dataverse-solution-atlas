@@ -19,6 +19,8 @@
     security_role: { label: 'Security Roles', lane: 4, colorVar: '--type-security_role' },
   };
 
+  const REMOTE_MCP_URL = 'https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp';
+
   const LANES = [
     'Client UI',
     'Dataverse Schema',
@@ -478,12 +480,14 @@
     $('#mermaid-out').textContent = lines.join('\n');
 
     $('#mcp-out').textContent = [
-      '# Local stdio MCP (Claude Code / Codex / Antigravity)',
+      '# Public Remote Streamable HTTP MCP (Cloudflare Workers — live, no auth required)',
+      REMOTE_MCP_URL,
+      '',
+      '# Local stdio MCP (Claude Code / Codex / Antigravity on your own unpacked solution)',
       'claude mcp add --transport stdio dataverse-atlas -- node "/path/to/dataverse-solution-atlas/src/mcp-server.mjs" --atlas "/path/to/atlas.json"',
       '',
-      '# Remote Cloudflare Worker Streamable HTTP MCP (deploy via `cd worker && npx wrangler deploy`)',
-      `POST ${window.location.origin}/mcp`,
-      '{"jsonrpc":"2.0","id":1,"method":"tools/list"}',
+      '# JSON-RPC 2.0 quick test',
+      `curl -X POST ${REMOTE_MCP_URL} -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
     ].join('\n');
   }
 
@@ -582,37 +586,30 @@
     });
 
     $('#probe-mcp').addEventListener('click', async () => {
+      const payload = JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'solution_overview', arguments: {} },
+      });
+      const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+      const endpoint = isLocal ? './mcp' : REMOTE_MCP_URL;
+      $('#mcp-probe-out').textContent = `Sending JSON-RPC 2.0 tools/call (solution_overview) to ${endpoint}…`;
       try {
-        const res = await fetch('./mcp', {
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: { name: 'solution_overview', arguments: {} },
-          }),
+          body: payload,
         });
         const contentType = res.headers.get('content-type') || '';
         if (!res.ok || !contentType.includes('application/json')) {
-          $('#mcp-probe-out').textContent = [
-            'Static CDN Mode (Firebase Hosting / GitHub Pages):',
-            'This site is running as a pure static app without a live Node.js backend.',
-            '',
-            'To run the live Streamable HTTP MCP endpoint + explorer locally:',
-            '  git clone https://github.com/chamarairesh1982/dataverse-solution-atlas',
-            '  cd dataverse-solution-atlas',
-            '  node src/cli.mjs build && node src/cli.mjs serve --port 4180',
-            '',
-            'Or load your own locally generated atlas.json right here using "⬆ Load atlas.json" (100% client-side, nothing leaves your browser).',
-          ].join('\n');
-          return;
+          throw new Error(`Unexpected response (${res.status}) from ${endpoint}`);
         }
         const data = await res.json();
         const text = data?.result?.content?.[0]?.text || JSON.stringify(data, null, 2);
-        $('#mcp-probe-out').textContent = JSON.stringify(JSON.parse(text), null, 2);
+        $('#mcp-probe-out').textContent = `// Live response from ${endpoint}\n` + JSON.stringify(JSON.parse(text), null, 2);
       } catch (err) {
-        $('#mcp-probe-out').textContent = `MCP probe error: ${err.message}`;
+        $('#mcp-probe-out').textContent = `MCP probe error (${endpoint}): ${err.message}`;
       }
     });
 
