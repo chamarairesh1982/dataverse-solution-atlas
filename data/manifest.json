@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "solutionUniqueName": "ContosoSalesGovernance",
+  "solutionVersion": "1.4.2.0",
+  "atlas": {
+    "file": "atlas.json",
+    "bytes": 83263,
+    "sha256": "7e6b281bd1109987511052d4eea79d15ac542e279764e1095a7d33eb8b156faa"
+  },
+  "stats": {
+    "sourceFilesScanned": 16,
+    "nodeCount": 30,
+    "edgeCount": 72,
+    "typeCounts": {
+      "cloud_flow": 2,
+      "env_var": 1,
+      "field": 15,
+      "plugin_code": 3,
+      "plugin_step": 3,
+      "security_role": 1,
+      "table": 3,
+      "web_resource": 2
+    },
+    "evidenceCounts": {
+      "declared": 40,
+      "static_ref": 32
+    },
+    "riskSummary": {
+      "total": 11,
+      "critical": 4,
+      "high": 6,
+      "medium": 1,
+      "almReadinessScore": 0,
+      "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",
+      "grade": "Blocked for Prod ALM"
+    }
+  }
+}

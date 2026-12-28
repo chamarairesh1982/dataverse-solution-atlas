@@ -1,0 +1,41 @@
+{
+  "name": "AccountCreditSyncFlow",
+  "properties": {
+    "displayName": "Account Credit Sync Flow",
+    "state": "Activated",
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "api": { "name": "shared_commondataserviceforapps" }
+      }
+    },
+    "definition": {
+      "triggers": {
+        "When_credit_limit_changes": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": { "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps" },
+            "parameters": {
+              "subscriptionRequest/message": 3,
+              "subscriptionRequest/entityname": "account",
+              "subscriptionRequest/scope": 4,
+              "subscriptionRequest/filteringattributes": "creditlimit,contoso_creditstatus"
+            }
+          }
+        }
+      },
+      "actions": {
+        "Call_ERP_Endpoint": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('contoso_ErpBaseUrl')}/credit-sync",
+            "body": {
+              "accountId": "@{triggerOutputs()?['body/accountid']}",
+              "creditLimit": "@{triggerOutputs()?['body/creditlimit']}"
+            }
+          }
+        }
+      }
+    }
+  }
+}

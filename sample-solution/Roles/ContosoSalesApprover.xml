@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Role id="{f1234567-89ab-4cde-8123-456789abcdef}" name="Contoso Sales Approver">
+  <RolePrivileges>
+    <RolePrivilege name="prvReadaccount" level="Global" />
+    <RolePrivilege name="prvReadopportunity" level="Global" />
+    <RolePrivilege name="prvWriteopportunity" level="Deep" />
+    <RolePrivilege name="prvCreatecontoso_approvalrequest" level="Global" />
+    <RolePrivilege name="prvReadcontoso_approvalrequest" level="Global" />
+    <RolePrivilege name="prvWritecontoso_approvalrequest" level="Global" />
+  </RolePrivileges>
+</Role>

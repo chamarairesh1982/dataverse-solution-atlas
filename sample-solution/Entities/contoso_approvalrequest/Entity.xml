@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Entity>
+  <Name LocalizedName="Approval Request" OriginalName="Approval Request">contoso_approvalrequest</Name>
+  <EntityInfo>
+    <entity Name="contoso_approvalrequest">
+      <LocalizedNames>
+        <LocalizedName description="Approval Request" languagecode="1033" />
+      </LocalizedNames>
+      <attributes>
+        <attribute PhysicalName="contoso_approvalrequestid">
+          <Type>primarykey</Type>
+          <Name>contoso_approvalrequestid</Name>
+          <LogicalName>contoso_approvalrequestid</LogicalName>
+          <DisplayNames><displayname description="Approval Request" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="contoso_opportunityid">
+          <Type>lookup</Type>
+          <Name>contoso_opportunityid</Name>
+          <LogicalName>contoso_opportunityid</LogicalName>
+          <ReferencedEntityName>opportunity</ReferencedEntityName>
+          <DisplayNames><displayname description="Opportunity" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="contoso_approvercomment">
+          <Type>ntext</Type>
+          <Name>contoso_approvercomment</Name>
+          <LogicalName>contoso_approvercomment</LogicalName>
+          <DisplayNames><displayname description="Approver Comment" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="contoso_decision">
+          <Type>picklist</Type>
+          <Name>contoso_decision</LogicalName>
+          <LogicalName>contoso_decision</LogicalName>
+          <DisplayNames><displayname description="Decision" languagecode="1033" /></DisplayNames>
+        </attribute>
+      </attributes>
+    </entity>
+  </EntityInfo>
+  <FormXml>
+    <forms type="main">
+      <systemform>
+        <formid>{2c11f74a-0a42-484e-9d1a-c9196b0419bc}</formid>
+        <LocalizedNames><LocalizedName description="Approval Request Form" languagecode="1033" /></LocalizedNames>
+        <formLibraries>
+          <Library name="contoso_approval_ribbon.js" />
+        </formLibraries>
+      </systemform>
+    </forms>
+  </FormXml>
+</Entity>

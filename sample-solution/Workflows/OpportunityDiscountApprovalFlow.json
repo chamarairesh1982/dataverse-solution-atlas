@@ -1,0 +1,51 @@
+{
+  "name": "OpportunityDiscountApprovalFlow",
+  "properties": {
+    "displayName": "Opportunity Discount Approval Flow",
+    "state": "Activated",
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "api": { "name": "shared_commondataserviceforapps" }
+      }
+    },
+    "definition": {
+      "triggers": {
+        "When_an_opportunity_is_modified": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": { "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps" },
+            "parameters": {
+              "subscriptionRequest/message": 3,
+              "subscriptionRequest/entityname": "opportunity",
+              "subscriptionRequest/scope": 4,
+              "subscriptionRequest/filteringattributes": ""
+            }
+          }
+        }
+      },
+      "actions": {
+        "Create_Approval_Request": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "entityName": "contoso_approvalrequests",
+              "item/contoso_opportunityid@odata.bind": "/opportunities(@{triggerOutputs()?['body/opportunityid']})",
+              "item/contoso_approvercomment": "Auto-routed for high discount review"
+            }
+          }
+        },
+        "Notify_Dev_Webhook": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "https://contoso-dev.crm4.dynamics.com/api/data/v9.2/contoso_approvalrequests",
+            "body": {
+              "discount": "@{triggerOutputs()?['body/discountpercentage']}",
+              "estimatedvalue": "@{triggerOutputs()?['body/estimatedvalue']}"
+            }
+          }
+        }
+      }
+    }
+  }
+}

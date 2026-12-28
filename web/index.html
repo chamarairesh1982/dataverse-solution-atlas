@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dataverse Solution Atlas · Dependency Graph &amp; ALM Risk Auditor</title>
+  <meta name="description" content="Citation-first Microsoft Dynamics 365 &amp; Dataverse Solution Knowledge Graph, Blast-Radius Impact Explorer, and ALM Risk Auditor.">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to workspace</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◈</span>
+      <div class="brand-copy">
+        <strong id="sol-title">Dataverse Solution Atlas</strong>
+        <small id="sol-subtitle">Loading unpacked solution graph…</small>
+      </div>
+    </div>
+
+    <div class="topbar-search">
+      <input id="search-input" type="search" placeholder="Search tables, fields, plugins, flows… (press /)" aria-label="Search solution components" autocomplete="off">
+    </div>
+
+    <div class="topbar-actions">
+      <div id="alm-badge" class="alm-pill" title="Transparent ALM Readiness Score">ALM —</div>
+      <div class="view-tabs" role="tablist" aria-label="Workspace view">
+        <button type="button" class="tab-btn" data-tab="graph" aria-selected="true">Graph</button>
+        <button type="button" class="tab-btn" data-tab="risks" aria-selected="false">Risks <span id="risk-tab-count" class="count-chip">0</span></button>
+        <button type="button" class="tab-btn" data-tab="export" aria-selected="false">Mermaid &amp; MCP</button>
+      </div>
+      <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Blueprint Dark / Engineering Paper Light">☀ Light</button>
+    </div>
+  </header>
+
+  <div id="workspace" class="workspace">
+    <!-- Left Rail: Filters & Component Navigator -->
+    <aside class="sidebar" aria-label="Component filters and index">
+      <section class="panel-section">
+        <div class="section-label">Component Types</div>
+        <div id="type-filters" class="chip-grid"></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-label">Evidence Provenance</div>
+        <div class="segmented" role="group" aria-label="Filter edges by evidence type">
+          <button type="button" class="seg-btn" data-evidence="all" aria-pressed="true">All</button>
+          <button type="button" class="seg-btn" data-evidence="declared" aria-pressed="false">Declared</button>
+          <button type="button" class="seg-btn" data-evidence="static_ref" aria-pressed="false">Static Ref</button>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggle-fields">
+          <span>Show column nodes in graph</span>
+        </label>
+      </section>
+
+      <section class="panel-section list-section">
+        <div class="section-label">
+          <span>Components</span>
+          <span id="component-count" class="muted">0</span>
+        </div>
+        <ul id="component-list" class="component-list"></ul>
+      </section>
+    </aside>
+
+    <!-- Center Canvas: Graph / Risk Ledger / Export -->
+    <main class="canvas-pane">
+      <section id="view-graph" class="view-panel active" aria-label="Interactive dependency graph">
+        <div class="canvas-toolbar">
+          <div class="legend">
+            <span><i class="swatch swatch-declared"></i> Declared XML/JSON</span>
+            <span><i class="swatch swatch-static"></i> Static Code Ref</span>
+            <span><i class="swatch swatch-risk"></i> Risk Finding</span>
+          </div>
+          <div class="toolbar-controls">
+            <label class="blast-control">
+              <input type="checkbox" id="blast-mode">
+              <span>Isolate Blast Radius</span>
+            </label>
+            <select id="blast-depth" aria-label="Blast radius depth">
+              <option value="1">1 hop</option>
+              <option value="2" selected>2 hops</option>
+              <option value="3">3 hops</option>
+            </select>
+            <button type="button" id="zoom-out" class="mini-btn" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-reset" class="mini-btn">Reset</button>
+            <button type="button" id="zoom-in" class="mini-btn" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+
+        <div id="graph-stage" class="graph-stage" tabindex="0" aria-label="Interactive Dataverse architecture diagram">
+          <svg id="graph-svg" role="img" aria-label="Dataverse solution dependency graph"></svg>
+        </div>
+
+        <footer class="canvas-footer" id="scope-footer">
+          Every edge carries a primary file:line receipt. Static scope excludes runtime Dataverse data and unmanaged hotfix layers.
+        </footer>
+      </section>
+
+      <section id="view-risks" class="view-panel" aria-label="ALM and architecture risk findings" hidden>
+        <div class="risk-header">
+          <div>
+            <h2>ALM &amp; Architecture Risk Ledger</h2>
+            <p id="risk-formula" class="muted"></p>
+          </div>
+          <div class="risk-filters" role="group" aria-label="Filter by severity">
+            <button type="button" class="chip-btn active" data-sev="all">All</button>
+            <button type="button" class="chip-btn" data-sev="critical">Critical</button>
+            <button type="button" class="chip-btn" data-sev="high">High</button>
+            <button type="button" class="chip-btn" data-sev="medium">Medium</button>
+          </div>
+        </div>
+        <div id="risk-list" class="risk-list"></div>
+      </section>
+
+      <section id="view-export" class="view-panel" aria-label="Mermaid export and MCP setup" hidden>
+        <div class="export-grid">
+          <article class="export-card">
+            <div class="export-head">
+              <div>
+                <h2>Mermaid Architecture Diagram</h2>
+                <p class="muted">Solid arrows = declared XML/JSON metadata; dashed arrows = static C#/JS/Flow references.</p>
+              </div>
+              <button type="button" id="copy-mermaid" class="mini-btn">Copy Mermaid</button>
+            </div>
+            <pre id="mermaid-out" class="code-block"></pre>
+          </article>
+
+          <article class="export-card">
+            <div class="export-head">
+              <div>
+                <h2>Connect Your AI Assistant (Read-Only MCP)</h2>
+                <p class="muted">Ground Claude Code, Codex, or Antigravity on your exact solution graph before modifying any D365 component.</p>
+              </div>
+              <button type="button" id="copy-mcp" class="mini-btn">Copy Command</button>
+            </div>
+            <pre id="mcp-out" class="code-block"></pre>
+            <div class="export-head" style="margin-top: 1rem;">
+              <div>
+                <h3>Live HTTP MCP Probe</h3>
+                <p class="muted">Test <code>POST /mcp</code> directly against this running server.</p>
+              </div>
+              <button type="button" id="probe-mcp" class="mini-btn">Run solution_overview</button>
+            </div>
+            <pre id="mcp-probe-out" class="code-block">Click "Run solution_overview" to send a live JSON-RPC 2.0 MCP call to /mcp.</pre>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Rail: Component Evidence Dossier -->
+    <aside class="dossier" aria-label="Selected component dossier">
+      <div id="dossier-empty" class="dossier-empty">
+        <p class="eyebrow">Citation-Pinned Dossier</p>
+        <h3>Select any node or risk</h3>
+        <p class="muted">
+          Click any Dataverse table, plugin step, C# class, Power Automate flow, or web resource to inspect its exact <code>file:line</code> receipts, blast radius, and ALM risks.
+        </p>
+        <div id="overview-cards" class="overview-cards"></div>
+      </div>
+
+      <div id="dossier-content" class="dossier-content" hidden>
+        <div class="dossier-head">
+          <span id="d-type-pill" class="type-pill"></span>
+          <button type="button" id="d-close" class="mini-btn" aria-label="Clear selection">×</button>
+        </div>
+        <h2 id="d-title"></h2>
+        <code id="d-urn" class="urn-code"></code>
+
+        <div id="d-metrics" class="metric-strip"></div>
+
+        <div class="dossier-actions">
+          <button type="button" id="d-focus-blast" class="primary-btn">Highlight Blast Radius</button>
+          <button type="button" id="d-copy-urn" class="mini-btn">Copy URN</button>
+        </div>
+
+        <section id="d-meta-section" class="d-block">
+          <h4>Metadata &amp; Primary Receipt</h4>
+          <div id="d-meta"></div>
+        </section>
+
+        <section id="d-risks-section" class="d-block" hidden>
+          <h4>Risk Findings</h4>
+          <div id="d-risks"></div>
+        </section>
+
+        <section id="d-blast-section" class="d-block">
+          <h4>Blast-Radius Impact (<span id="d-blast-count">0</span>)</h4>
+          <div id="d-blast"></div>
+        </section>
+
+        <section id="d-edges-section" class="d-block">
+          <h4>Direct Citation Receipts (<span id="d-edge-count">0</span>)</h4>
+          <div id="d-edges"></div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

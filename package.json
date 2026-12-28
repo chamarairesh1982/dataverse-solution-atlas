@@ -1,0 +1,38 @@
+{
+  "name": "dataverse-solution-atlas",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Citation-first Microsoft Dynamics 365 & Dataverse Solution Knowledge Graph, ALM/Hardcoded-Validation Risk Auditor, Blast-Radius Explorer, and Read-Only MCP Server.",
+  "bin": {
+    "dataverse-atlas": "./src/cli.mjs",
+    "dataverse-atlas-mcp": "./src/mcp-server.mjs"
+  },
+  "exports": {
+    ".": "./src/engine.mjs",
+    "./parser": "./src/parser/build-graph.mjs",
+    "./protocol": "./src/protocol.mjs",
+    "./mcp": "./src/mcp-server.mjs"
+  },
+  "scripts": {
+    "build": "node src/cli.mjs build --source ./sample-solution --out ./data",
+    "audit": "node src/cli.mjs audit --atlas ./data/atlas.json",
+    "serve": "node src/cli.mjs serve --atlas ./data/atlas.json --port 4180",
+    "mcp": "node src/mcp-server.mjs --atlas ./data/atlas.json",
+    "mcp:http": "node src/mcp-http.mjs --atlas ./data/atlas.json --port 8788",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "dynamics-365",
+    "dataverse",
+    "power-platform",
+    "alm",
+    "knowledge-graph",
+    "mcp",
+    "static-analysis",
+    "blast-radius"
+  ]
+}

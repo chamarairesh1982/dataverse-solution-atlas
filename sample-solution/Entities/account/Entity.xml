@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Entity>
+  <Name LocalizedName="Account" OriginalName="Account">account</Name>
+  <EntityInfo>
+    <entity Name="account">
+      <LocalizedNames>
+        <LocalizedName description="Account" languagecode="1033" />
+      </LocalizedNames>
+      <attributes>
+        <attribute PhysicalName="accountid">
+          <Type>primarykey</Type>
+          <Name>accountid</Name>
+          <LogicalName>accountid</LogicalName>
+          <DisplayNames><displayname description="Account" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="name">
+          <Type>nvarchar</Type>
+          <Name>name</Name>
+          <LogicalName>name</LogicalName>
+          <DisplayNames><displayname description="Account Name" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="creditlimit">
+          <Type>money</Type>
+          <Name>creditlimit</Name>
+          <LogicalName>creditlimit</LogicalName>
+          <DisplayNames><displayname description="Credit Limit" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="contoso_creditstatus">
+          <Type>picklist</Type>
+          <Name>contoso_creditstatus</Name>
+          <LogicalName>contoso_creditstatus</LogicalName>
+          <DisplayNames><displayname description="Credit Status" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="address1_country">
+          <Type>nvarchar</Type>
+          <Name>address1_country</Name>
+          <LogicalName>address1_country</LogicalName>
+          <DisplayNames><displayname description="Country/Region" languagecode="1033" /></DisplayNames>
+        </attribute>
+      </attributes>
+    </entity>
+  </EntityInfo>
+</Entity>

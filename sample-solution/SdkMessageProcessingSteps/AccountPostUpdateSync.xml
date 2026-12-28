@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SdkMessageProcessingStep Name="Contoso.Sales.Plugins.AccountSyncPlugin: Update of account" SdkMessageProcessingStepId="{b8f392c1-4c22-4c89-9a7d-1029384756ab}">
+  <PluginTypeName>Contoso.Sales.Plugins.AccountSyncPlugin</PluginTypeName>
+  <PrimaryEntity>account</PrimaryEntity>
+  <SdkMessageName>Update</SdkMessageName>
+  <Stage>40</Stage>
+  <Mode>0</Mode>
+  <Rank>1</Rank>
+  <FilteringAttributes></FilteringAttributes>
+  <Description>Synchronizes account credit limit changes with external ERP synchronously.</Description>
+</SdkMessageProcessingStep>

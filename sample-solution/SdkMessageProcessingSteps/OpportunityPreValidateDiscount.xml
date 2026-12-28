@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SdkMessageProcessingStep Name="Contoso.Sales.Plugins.OpportunityDiscountValidator: Update of opportunity" SdkMessageProcessingStepId="{c21a0944-8b10-4e33-a811-9012345678cd}">
+  <PluginTypeName>Contoso.Sales.Plugins.OpportunityDiscountValidator</PluginTypeName>
+  <PrimaryEntity>opportunity</PrimaryEntity>
+  <SdkMessageName>Update</SdkMessageName>
+  <Stage>10</Stage>
+  <Mode>0</Mode>
+  <Rank>1</Rank>
+  <FilteringAttributes>discountpercentage,estimatedvalue,contoso_approvalstate</FilteringAttributes>
+  <Description>Validates opportunity discount threshold prior to persistence.</Description>
+</SdkMessageProcessingStep>

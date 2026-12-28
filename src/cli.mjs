@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+/**
+ * Unified CLI for Dataverse Solution Atlas:
+ *   build   --source <unpacked-solution-dir> --out <output-dir>
+ *   audit   --atlas <atlas.json> [--fail-on critical|high|medium]
+ *   impact  --atlas <atlas.json> --component <id|name> [--depth 3]
+ *   mermaid --atlas <atlas.json> [--component <id|name>] [--include-fields]
+ *   serve   --atlas <atlas.json> [--port 4180]
+ *   mcp     --atlas <atlas.json>
+ */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeSolutionAtlas } from './parser/build-graph.mjs';
+import { createAtlasEngine } from './engine.mjs';
+import { startStdioServer } from './mcp-server.mjs';
+import { createHttpServer } from './mcp-http.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+function parseArgs(argv) {
+  const cmd = argv[0] || 'help';
+  const flags = {};
+  for (let i = 1; i < argv.length; i++) {
+    const tok = argv[i];
+    if (tok.startsWith('--')) {
+      const key = tok.slice(2);
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        flags[key] = true;
+      } else {
+        flags[key] = next;
+        i++;
+      }
+    }
+  }
+  return { cmd, flags };
+}
+
+function printHelp() {
+  console.log(`Dataverse Solution Atlas CLI (v0.1.0)
+
+Usage:
+  node src/cli.mjs build   [--source ./sample-solution] [--out ./data]
+  node src/cli.mjs audit   [--atlas ./data/atlas.json] [--fail-on critical|high|medium]
+  node src/cli.mjs impact  [--atlas ./data/atlas.json] --component <id|name> [--depth 3]
+  node src/cli.mjs mermaid [--atlas ./data/atlas.json] [--component <id|name>] [--include-fields]
+  node src/cli.mjs serve   [--atlas ./data/atlas.json] [--port 4180]
+  node src/cli.mjs mcp     [--atlas ./data/atlas.json]
+`);
+}
+
+const { cmd, flags } = parseArgs(process.argv.slice(2));
+const defaultAtlas = path.join(ROOT, 'data', 'atlas.json');
+const defaultSource = path.join(ROOT, 'sample-solution');
+const defaultOut = path.join(ROOT, 'data');
+
+try {
+  if (cmd === 'build') {
+    const source = flags.source || defaultSource;
+    const out = flags.out || defaultOut;
+    const { atlas, manifest, atlasPath } = writeSolutionAtlas(source, out);
+    console.log(`Built Dataverse Solution Atlas for "${atlas.solution.uniqueName}" (v${atlas.solution.version})`);
+    console.log(`  Nodes   : ${atlas.stats.nodeCount} (${JSON.stringify(atlas.stats.typeCounts)})`);
+    console.log(`  Edges   : ${atlas.stats.edgeCount} (declared: ${atlas.stats.evidenceCounts.declared}, static_ref: ${atlas.stats.evidenceCounts.static_ref})`);
+    console.log(`  Risks   : ${atlas.stats.riskSummary.total} (critical: ${atlas.stats.riskSummary.critical}, high: ${atlas.stats.riskSummary.high}, medium: ${atlas.stats.riskSummary.medium})`);
+    console.log(`  ALM     : ${atlas.stats.riskSummary.almReadinessScore}/100 (${atlas.stats.riskSummary.grade})`);
+    console.log(`  SHA-256 : ${manifest.atlas.sha256}`);
+    console.log(`  Output  : ${atlasPath}`);
+  } else if (cmd === 'audit') {
+    const engine = createAtlasEngine(flags.atlas || defaultAtlas);
+    const report = engine.callTool('list_risk_findings', {});
+    console.log(`ALM Readiness Audit: ${report.solution} — ${report.summary.almReadinessScore}/100 (${report.summary.grade})`);
+    console.log(`Formula: ${report.summary.formula}\n`);
+    for (const f of report.findings) {
+      console.log(`[${f.severity.toUpperCase()}] ${f.ruleId} — ${f.title}`);
+      console.log(`  Receipt     : ${f.receipt.file}:${f.receipt.line} (${f.receipt.evidenceType})`);
+      console.log(`  Excerpt     : ${f.receipt.excerpt}`);
+      console.log(`  Remediation : ${f.remediation}\n`);
+    }
+    if (flags['fail-on']) {
+      const rank = { critical: 3, high: 2, medium: 1 };
+      const threshold = rank[String(flags['fail-on']).toLowerCase()] || 3;
+      const tripped = report.findings.some((f) => (rank[f.severity] || 0) >= threshold);
+      if (tripped) process.exitCode = 2;
+    }
+  } else if (cmd === 'impact') {
+    if (!flags.component) {
+      throw new Error('Missing required flag --component <id|name>');
+    }
+    const engine = createAtlasEngine(flags.atlas || defaultAtlas);
+    const res = engine.callTool('analyze_blast_radius', {
+      component: flags.component,
+      maxDepth: Number(flags.depth) || 3,
+    });
+    console.log(JSON.stringify(res, null, 2));
+  } else if (cmd === 'mermaid') {
+    const engine = createAtlasEngine(flags.atlas || defaultAtlas);
+    const res = engine.callTool('export_mermaid_diagram', {
+      focusComponent: flags.component,
+      includeFields: Boolean(flags['include-fields']),
+    });
+    console.log(res.mermaid || JSON.stringify(res, null, 2));
+  } else if (cmd === 'serve') {
+    const port = Number(flags.port || 4180);
+    const host = flags.host || '127.0.0.1';
+    const server = createHttpServer({ atlasPath: flags.atlas || defaultAtlas, serveWeb: true });
+    server.listen(port, host, () => {
+      console.log(`Dataverse Solution Atlas Explorer: http://${host}:${port}/`);
+      console.log(`Streamable HTTP MCP Endpoint     : http://${host}:${port}/mcp`);
+      console.log(`Health Check                     : http://${host}:${port}/healthz`);
+    });
+  } else if (cmd === 'mcp') {
+    startStdioServer({ atlasPath: flags.atlas || defaultAtlas });
+  } else {
+    printHelp();
+  }
+} catch (err) {
+  console.error('Error:', err.message);
+  process.exitCode = 1;
+}

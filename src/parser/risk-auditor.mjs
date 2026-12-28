@@ -1,0 +1,284 @@
+/**
+ * Citation-pinned Dynamics 365 & Power Platform ALM / Architecture Risk Auditor.
+ * Every finding carries an exact file, 1-indexed line, code excerpt, severity,
+ * and remediation guidance — zero black-box scoring.
+ */
+import { makeReceipt, slugify } from './xml-utils.mjs';
+
+const SEVERITY_WEIGHT = {
+  critical: 18,
+  high: 10,
+  medium: 5,
+};
+
+const GUID_RE = /["']\{?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}?["']/gi;
+const DYNAMICS_URL_RE = /https?:\/\/[a-z0-9-]+\.crm\d*\.dynamics\.com[^\s"'`)]*/gi;
+
+function isInsideLineComment(content, index) {
+  const lineStart = content.lastIndexOf('\n', index) + 1;
+  const prefix = content.slice(lineStart, index);
+  // Ignore // inside URLs like https://
+  const strippedUrls = prefix.replace(/https?:\/\//gi, '        ');
+  return strippedUrls.includes('//');
+}
+
+function findCodeMatches(content, regex) {
+  const re = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : regex.flags + 'g');
+  const matches = [];
+  let m;
+  while ((m = re.exec(content)) !== null) {
+    if (!isInsideLineComment(content, m.index)) {
+      matches.push(m);
+    }
+  }
+  return matches;
+}
+
+export function auditParsedSolution(parsed) {
+  const findings = [];
+  let seq = 1;
+
+  function addFinding({
+    ruleId,
+    title,
+    severity,
+    category,
+    componentId,
+    summary,
+    remediation,
+    receipt,
+  }) {
+    findings.push({
+      id: `risk-${String(seq++).padStart(3, '0')}-${slugify(ruleId)}`,
+      ruleId,
+      title,
+      severity,
+      category,
+      componentId,
+      summary,
+      remediation,
+      receipt,
+    });
+  }
+
+  // Rule 1: Unfiltered Update Plugin Step
+  for (const step of parsed.pluginStepMeta) {
+    if (step.message.toLowerCase() === 'update' && step.filteringAttributes.length === 0) {
+      addFinding({
+        ruleId: 'UNFILTERED_UPDATE_PLUGIN',
+        title: 'Update plugin step has no FilteringAttributes',
+        severity: 'critical',
+        category: 'performance',
+        componentId: step.id,
+        summary: `Step "${step.stepName}" fires on every Update of "${step.primaryEntity}" regardless of which column changed, risking recursive update loops and unnecessary Dataverse execution latency.`,
+        remediation: 'Restrict FilteringAttributes in Plugin Registration Tool / solution XML to only the exact columns this plugin consumes.',
+        receipt: makeReceipt(step.relPath, step.xml, step.filterLineOffset, 'declared'),
+      });
+    }
+  }
+
+  // Inspect C# plugins, Power Automate Cloud Flows, and WebResource JS
+  for (const src of parsed.rawSources) {
+    const { relPath, kind, content } = src;
+
+    if (kind === 'plugin_cs') {
+      const matchingNode = [...parsed.nodes.values()].find(
+        (n) => n.type === 'plugin_code' && n.metadata?.file === relPath
+      );
+      const componentId = matchingNode ? matchingNode.id : `file:${relPath}`;
+
+      // Rule 2: new ColumnSet(true)
+      for (const m of findCodeMatches(content, /new\s+ColumnSet\s*\(\s*true\s*\)/g)) {
+        addFinding({
+          ruleId: 'COLUMNSET_ALL_COLUMNS',
+          title: 'new ColumnSet(true) retrieves every column from Dataverse',
+          severity: 'high',
+          category: 'performance',
+          componentId,
+          summary: 'Retrieving all columns inflates SQL payload size, degrades Dataverse throughput, and couples plugin execution to unrelated schema additions.',
+          remediation: 'Replace new ColumnSet(true) with an explicit column list, e.g. new ColumnSet("creditlimit", "contoso_creditstatus").',
+          receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+        });
+      }
+
+      // Rule 3: Synchronous external HTTP call inside plugin
+      for (const m of findCodeMatches(content, /\b(?:HttpClient|WebClient|HttpWebRequest)\b/g)) {
+        const isSync = matchingNode?.metadata?.isSynchronousStep !== false;
+        addFinding({
+          ruleId: 'SYNC_HTTP_IN_PLUGIN',
+          title: 'External HTTP client invoked inside synchronous Dataverse plugin',
+          severity: isSync ? 'critical' : 'medium',
+          category: 'performance',
+          componentId,
+          summary: 'Calling external HTTP endpoints inside a Dataverse plugin risks the 2-minute sandbox timeout, holds SQL transaction locks, and fails transactions on transient network outages.',
+          remediation: 'Offload outbound HTTP integration to Azure Service Bus, Dataverse Webhook, or an asynchronous Power Automate flow using an Environment Variable.',
+          receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+        });
+      }
+
+      // Rule 4: Hardcoded business validations (magic OptionSet ints / literal strings guarding InvalidPluginExecutionException)
+      for (const m of findCodeMatches(content, /\.Value\s*(?:==|!=)\s*(1\d{8})\b/g)) {
+        addFinding({
+          ruleId: 'HARDCODED_VALIDATION',
+          title: `Hardcoded OptionSet / business rule literal (${m[1]})`,
+          severity: 'high',
+          category: 'maintainability',
+          componentId,
+          summary: `Plugin compares a Dataverse OptionSet against raw integer literal ${m[1]} inline. Hardcoded CRM validations silently drift from configuration and require code redeployment whenever business policies change.`,
+          remediation: 'Move policy thresholds and status mappings into a Dataverse configuration table, Environment Variable, or strongly-typed generated enum shared across solutions.',
+          receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+        });
+      }
+
+      // Rule 5: Hardcoded GUID in C#
+      for (const m of findCodeMatches(content, GUID_RE)) {
+        addFinding({
+          ruleId: 'HARDCODED_GUID',
+          title: `Hardcoded Dataverse record GUID (${m[1]})`,
+          severity: 'high',
+          category: 'alm',
+          componentId,
+          summary: `Record GUID ${m[1]} is hardcoded in C#. Record IDs rarely match across Dev, Test, UAT, and Production environments unless explicitly migrated with identical GUIDs.`,
+          remediation: 'Resolve records via Alternate Key, Environment Variable, or a lookup query by logical code rather than hardcoding GUIDs.',
+          receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+        });
+      }
+
+      // Rule 6: Hardcoded Dynamics 365 environment URL in C#
+      for (const m of findCodeMatches(content, DYNAMICS_URL_RE)) {
+        addFinding({
+          ruleId: 'HARDCODED_ENVIRONMENT_URL',
+          title: 'Hardcoded Dynamics 365 environment URL in plugin code',
+          severity: 'critical',
+          category: 'alm',
+          componentId,
+          summary: `Found hardcoded environment URL "${m[0]}". Deploying this solution to Test or Production will still point traffic at the wrong Dataverse environment.`,
+          remediation: 'Read the target URL from a Dataverse Environment Variable or Plugin Unsecure/Secure Configuration.',
+          receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+        });
+      }
+    }
+
+    if (kind === 'cloud_flow') {
+      const matchingNode = [...parsed.nodes.values()].find(
+        (n) => n.type === 'cloud_flow' && n.metadata?.file === relPath
+      );
+      const componentId = matchingNode ? matchingNode.id : `file:${relPath}`;
+
+      // Rule 7: Unfiltered Dataverse update trigger in Power Automate
+      const emptyFilterRe = /"subscriptionRequest\/filteringattributes"\s*:\s*""/gi;
+      let m;
+      while ((m = emptyFilterRe.exec(content)) !== null) {
+        addFinding({
+          ruleId: 'UNFILTERED_DATAVERSE_FLOW_TRIGGER',
+          title: 'Power Automate Dataverse trigger has empty filteringattributes',
+          severity: 'high',
+          category: 'performance',
+          componentId,
+          summary: 'Cloud Flow fires on every column modification of the table, multiplying Power Platform API consumption and triggering unintended runs.',
+          remediation: 'Specify the exact comma-separated logical column names in "Select columns" (filteringattributes) on the Dataverse trigger.',
+          receipt: makeReceipt(relPath, content, m.index, 'declared'),
+        });
+      }
+
+      // Rule 6b: Hardcoded Dynamics 365 environment URL in Flow
+      DYNAMICS_URL_RE.lastIndex = 0;
+      while ((m = DYNAMICS_URL_RE.exec(content)) !== null) {
+        addFinding({
+          ruleId: 'HARDCODED_ENVIRONMENT_URL',
+          title: 'Hardcoded Dynamics 365 environment URL in Power Automate flow',
+          severity: 'critical',
+          category: 'alm',
+          componentId,
+          summary: `Flow HTTP action hardcodes "${m[0]}" instead of using an Environment Variable, breaking ALM promotion across Dev → UAT → Prod.`,
+          remediation: "Replace the hardcoded host with a Dataverse Environment Variable expression such as @{parameters('contoso_ErpBaseUrl')}.",
+          receipt: makeReceipt(relPath, content, m.index, 'declared'),
+        });
+      }
+    }
+
+    if (kind === 'web_resource') {
+      const matchingNode = [...parsed.nodes.values()].find(
+        (n) => n.type === 'web_resource' && n.metadata?.file === relPath
+      );
+      const componentId = matchingNode ? matchingNode.id : `file:${relPath}`;
+
+      // Rule 8: Deprecated Xrm.Page client API (ignoring comments)
+      const xrmMatches = findCodeMatches(content, /\bXrm\.Page\b/g);
+      if (xrmMatches.length > 0) {
+        addFinding({
+          ruleId: 'DEPRECATED_XRM_PAGE',
+          title: `Deprecated Xrm.Page client API (${xrmMatches.length} occurrences)`,
+          severity: 'medium',
+          category: 'deprecation',
+          componentId,
+          summary: 'Xrm.Page is officially deprecated in Dynamics 365 Unified Interface and breaks in multi-session / modern form contexts.',
+          remediation: 'Pass executionContext to the event handler and replace Xrm.Page with executionContext.getFormContext().',
+          receipt: makeReceipt(relPath, content, xrmMatches[0].index, 'static_ref'),
+        });
+      }
+
+      // Rule 5b: Hardcoded GUID in WebResource JS
+      for (const m of findCodeMatches(content, GUID_RE)) {
+        addFinding({
+          ruleId: 'HARDCODED_GUID',
+          title: `Hardcoded Dataverse record GUID in form script (${m[1]})`,
+          severity: 'high',
+          category: 'alm',
+          componentId,
+          summary: `Form script hardcodes record GUID ${m[1]}, creating silent environment-specific branches across Dev/Test/Prod.`,
+          remediation: 'Query configuration metadata or flag records using a boolean/choice column instead of checking a hardcoded GUID in JavaScript.',
+          receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+        });
+      }
+
+      // Rule 6c: Hardcoded Dynamics URL in JS
+      for (const m of findCodeMatches(content, DYNAMICS_URL_RE)) {
+        addFinding({
+          ruleId: 'HARDCODED_ENVIRONMENT_URL',
+          title: 'Hardcoded Dynamics 365 environment URL in WebResource JS',
+          severity: 'critical',
+          category: 'alm',
+          componentId,
+          summary: `WebResource references hardcoded environment URL "${m[0]}".`,
+          remediation: 'Use Xrm.Utility.getGlobalContext().getClientUrl() or an Environment Variable lookup instead.',
+          receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+        });
+      }
+    }
+  }
+
+  // Deterministic ordering: critical -> high -> medium, then file + line
+  const sevRank = { critical: 0, high: 1, medium: 2 };
+  findings.sort(
+    (a, b) =>
+      (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9) ||
+      a.receipt.file.localeCompare(b.receipt.file) ||
+      a.receipt.line - b.receipt.line
+  );
+
+  const counts = {
+    total: findings.length,
+    critical: findings.filter((f) => f.severity === 'critical').length,
+    high: findings.filter((f) => f.severity === 'high').length,
+    medium: findings.filter((f) => f.severity === 'medium').length,
+  };
+
+  const penalty = findings.reduce((acc, f) => acc + (SEVERITY_WEIGHT[f.severity] || 5), 0);
+  const almReadinessScore = Math.max(0, 100 - penalty);
+
+  return {
+    findings,
+    summary: {
+      ...counts,
+      almReadinessScore,
+      formula: 'max(0, 100 - (critical * 18 + high * 10 + medium * 5))',
+      grade:
+        almReadinessScore >= 85
+          ? 'Ready'
+          : almReadinessScore >= 60
+            ? 'Needs Hardening'
+            : 'Blocked for Prod ALM',
+    },
+  };
+}

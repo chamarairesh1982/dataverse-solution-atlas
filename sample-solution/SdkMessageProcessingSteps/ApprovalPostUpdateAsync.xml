@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SdkMessageProcessingStep Name="Contoso.Sales.Plugins.ApprovalDecisionHandler: Update of contoso_approvalrequest" SdkMessageProcessingStepId="{d55c8812-3f99-41ab-b001-5544332211ef}">
+  <PluginTypeName>Contoso.Sales.Plugins.ApprovalDecisionHandler</PluginTypeName>
+  <PrimaryEntity>contoso_approvalrequest</PrimaryEntity>
+  <SdkMessageName>Update</SdkMessageName>
+  <Stage>40</Stage>
+  <Mode>1</Mode>
+  <Rank>1</Rank>
+  <FilteringAttributes>contoso_decision,contoso_approvercomment</FilteringAttributes>
+  <Description>Updates linked opportunity approval state when a manager records a decision.</Description>
+</SdkMessageProcessingStep>

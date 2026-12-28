@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<environmentvariabledefinition schemaname="contoso_ErpBaseUrl">
+  <defaultvalue>https://erp.contoso.example/api/v1</defaultvalue>
+  <description default="Base URL for the Contoso ERP credit synchronization service.">
+    <label description="Base URL for the Contoso ERP credit synchronization service." languagecode="1033" />
+  </description>
+  <displayname default="ERP Base URL">
+    <label description="ERP Base URL" languagecode="1033" />
+  </displayname>
+  <iscustomizable>1</iscustomizable>
+  <isrequired>1</isrequired>
+  <type>100000000</type>
+</environmentvariabledefinition>

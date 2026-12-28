@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { buildSolutionAtlas, writeSolutionAtlas } from '../src/parser/build-graph.mjs';
+import { createAtlasEngine } from '../src/engine.mjs';
+import { startStdioServer } from '../src/mcp-server.mjs';
+import { createHttpServer } from '../src/mcp-http.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const SAMPLE_DIR = path.join(ROOT, 'sample-solution');
+
+test('builds deterministic atlas with SHA-256 manifest and complete receipts', () => {
+  const tmp1 = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-atlas-1-'));
+  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-atlas-2-'));
+
+  const r1 = writeSolutionAtlas(SAMPLE_DIR, tmp1);
+  const r2 = writeSolutionAtlas(SAMPLE_DIR, tmp2);
+
+  assert.equal(r1.manifest.atlas.sha256, r2.manifest.atlas.sha256, 'Atlas build must be deterministic');
+
+  const rawBytes = fs.readFileSync(r1.atlasPath);
+  const computed = crypto.createHash('sha256').update(rawBytes).digest('hex');
+  assert.equal(computed, r1.manifest.atlas.sha256);
+
+  assert.equal(r1.atlas.solution.uniqueName, 'ContosoSalesGovernance');
+  assert.ok(r1.atlas.stats.typeCounts.table >= 3);
+  assert.ok(r1.atlas.stats.typeCounts.plugin_step === 3);
+  assert.ok(r1.atlas.stats.typeCounts.plugin_code === 3);
+  assert.ok(r1.atlas.stats.typeCounts.cloud_flow === 2);
+  assert.ok(r1.atlas.stats.typeCounts.web_resource === 2);
+  assert.ok(r1.atlas.stats.typeCounts.env_var === 1);
+  assert.ok(r1.atlas.stats.typeCounts.security_role === 1);
+
+  for (const edge of r1.atlas.edges) {
+    assert.ok(edge.receipt.file.length > 0, `Missing receipt file on edge ${edge.id}`);
+    assert.ok(Number.isInteger(edge.receipt.line) && edge.receipt.line >= 1);
+    assert.ok(edge.receipt.excerpt.length > 0);
+    assert.ok(['declared', 'static_ref'].includes(edge.evidenceType));
+  }
+
+  fs.rmSync(tmp1, { recursive: true, force: true });
+  fs.rmSync(tmp2, { recursive: true, force: true });
+});
+
+test('detects all 8 Dynamics 365 ALM and anti-pattern rules without false positives on clean files', () => {
+  const atlas = buildSolutionAtlas(SAMPLE_DIR);
+  const rulesFound = new Set(atlas.risks.map((r) => r.ruleId));
+
+  const expectedRules = [
+    'UNFILTERED_UPDATE_PLUGIN',
+    'COLUMNSET_ALL_COLUMNS',
+    'SYNC_HTTP_IN_PLUGIN',
+    'HARDCODED_VALIDATION',
+    'HARDCODED_GUID',
+    'HARDCODED_ENVIRONMENT_URL',
+    'UNFILTERED_DATAVERSE_FLOW_TRIGGER',
+    'DEPRECATED_XRM_PAGE',
+  ];
+
+  for (const rule of expectedRules) {
+    assert.ok(rulesFound.has(rule), `Expected rule ${rule} to trigger on sample-solution`);
+  }
+
+  // Ensure comment lines do not trigger DEPRECATED_XRM_PAGE
+  const xrmRisk = atlas.risks.find((r) => r.ruleId === 'DEPRECATED_XRM_PAGE');
+  assert.ok(xrmRisk);
+  assert.ok(!xrmRisk.receipt.excerpt.startsWith('//'), 'Xrm.Page receipt must cite executable code, not a comment');
+  assert.ok(xrmRisk.title.includes('(4 occurrences)'), 'Should count only real code occurrences of Xrm.Page');
+
+  // Clean components should have zero risk findings
+  const cleanFlowRisks = atlas.risks.filter((r) => r.componentId === 'cloud_flow:accountcreditsyncflow');
+  const cleanJsRisks = atlas.risks.filter((r) => r.componentId === 'web_resource:contoso_approval_ribbon.js');
+  const cleanPluginRisks = atlas.risks.filter((r) => r.componentId === 'plugin_code:contoso.sales.plugins.approvaldecisionhandler');
+  assert.equal(cleanFlowRisks.length, 0, 'AccountCreditSyncFlow should be clean');
+  assert.equal(cleanJsRisks.length, 0, 'contoso_approval_ribbon.js should be clean');
+  assert.equal(cleanPluginRisks.length, 0, 'ApprovalDecisionHandler should be clean');
+});
+
+test('traces field usage and blast radius accurately across plugins, flows, and web resources', () => {
+  const atlas = buildSolutionAtlas(SAMPLE_DIR);
+  const engine = createAtlasEngine(atlas);
+
+  const trace = engine.callTool('trace_field_usage', { field: 'opportunity.discountpercentage' });
+  assert.equal(trace.found, true);
+  const usages = trace.traces[0].usages;
+  const types = new Set(usages.map((u) => u.componentType));
+  assert.ok(types.has('plugin_step'), 'Should detect filtering attribute on plugin step');
+  assert.ok(types.has('plugin_code'), 'Should detect C# plugin GetAttributeValue');
+  assert.ok(types.has('cloud_flow'), 'Should detect Power Automate expression reference');
+  assert.ok(types.has('web_resource'), 'Should detect form JS getAttribute');
+
+  const blast = engine.callTool('analyze_blast_radius', {
+    component: 'field:opportunity.discountpercentage',
+    maxDepth: 2,
+  });
+  assert.equal(blast.found, true);
+  assert.ok(blast.impactedCount >= 4);
+  // Should not pull unrelated sibling columns of opportunity via contains_field
+  assert.ok(
+    !blast.impactedNodes.some((n) => n.id === 'field:opportunity.name'),
+    'Field blast radius should not spill into unrelated sibling fields'
+  );
+
+  // Honest scope refusal on missing component
+  const missing = engine.callTool('get_component_dossier', { component: 'table:nonexistent_xyz' });
+  assert.equal(missing.found, false);
+});
+
+test('serves MCP JSON-RPC 2.0 over stdio cleanly', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-mcp-stdio-'));
+  const { atlasPath } = writeSolutionAtlas(SAMPLE_DIR, tmp);
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const lines = [];
+  output.on('data', (chunk) => {
+    for (const line of chunk.toString('utf8').split('\n')) {
+      if (line.trim()) lines.push(JSON.parse(line));
+    }
+  });
+
+  const rl = startStdioServer({ input, output, atlasPath });
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }) + '\n');
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) + '\n');
+  input.write(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'check_alm_readiness', arguments: {} },
+    }) + '\n'
+  );
+  input.end();
+
+  await new Promise((resolve) => rl.once('close', resolve));
+
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0].result.protocolVersion, '2024-11-05');
+  assert.equal(lines[1].result.tools.length, 8);
+  assert.ok(lines[1].result.tools.every((t) => t.annotations?.readOnlyHint === true));
+  const almResult = JSON.parse(lines[2].result.content[0].text);
+  assert.equal(almResult.solution, 'ContosoSalesGovernance');
+  assert.ok(almResult.blockerCount >= 4);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('serves HTTP MCP (/mcp, /healthz) and Web Explorer assets cleanly', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-mcp-http-'));
+  const { atlasPath } = writeSolutionAtlas(SAMPLE_DIR, tmp);
+
+  const server = createHttpServer({ atlasPath, serveWeb: true });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const health = await fetch(`${base}/healthz`).then((r) => r.json());
+    assert.equal(health.ok, true);
+    assert.equal(health.solution, 'ContosoSalesGovernance');
+
+    const html = await fetch(`${base}/`).then((r) => r.text());
+    assert.ok(html.includes('Dataverse Solution Atlas'));
+
+    const atlasRes = await fetch(`${base}/data/atlas.json`).then((r) => r.json());
+    assert.equal(atlasRes.solution.uniqueName, 'ContosoSalesGovernance');
+
+    const mcpReply = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name: 'export_mermaid_diagram', arguments: { focusComponent: 'table:opportunity' } },
+      }),
+    }).then((r) => r.json());
+
+    const mermaidPayload = JSON.parse(mcpReply.result.content[0].text);
+    assert.ok(mermaidPayload.mermaid.startsWith('flowchart LR'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

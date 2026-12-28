@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Entity>
+  <Name LocalizedName="Opportunity" OriginalName="Opportunity">opportunity</Name>
+  <EntityInfo>
+    <entity Name="opportunity">
+      <LocalizedNames>
+        <LocalizedName description="Opportunity" languagecode="1033" />
+      </LocalizedNames>
+      <attributes>
+        <attribute PhysicalName="opportunityid">
+          <Type>primarykey</Type>
+          <Name>opportunityid</Name>
+          <LogicalName>opportunityid</LogicalName>
+          <DisplayNames><displayname description="Opportunity" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="name">
+          <Type>nvarchar</Type>
+          <Name>name</Name>
+          <LogicalName>name</LogicalName>
+          <DisplayNames><displayname description="Topic" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="parentaccountid">
+          <Type>lookup</Type>
+          <Name>parentaccountid</Name>
+          <LogicalName>parentaccountid</LogicalName>
+          <ReferencedEntityName>account</ReferencedEntityName>
+          <DisplayNames><displayname description="Account" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="estimatedvalue">
+          <Type>money</Type>
+          <Name>estimatedvalue</Name>
+          <LogicalName>estimatedvalue</LogicalName>
+          <DisplayNames><displayname description="Est. Revenue" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="discountpercentage">
+          <Type>decimal</Type>
+          <Name>discountpercentage</Name>
+          <LogicalName>discountpercentage</LogicalName>
+          <DisplayNames><displayname description="Opportunity Discount (%)" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="contoso_approvalstate">
+          <Type>picklist</Type>
+          <Name>contoso_approvalstate</Name>
+          <LogicalName>contoso_approvalstate</LogicalName>
+          <DisplayNames><displayname description="Approval State" languagecode="1033" /></DisplayNames>
+        </attribute>
+      </attributes>
+    </entity>
+  </EntityInfo>
+  <FormXml>
+    <forms type="main">
+      <systemform>
+        <formid>{8448b78f-8f42-454e-8e2a-f8196b0419af}</formid>
+        <LocalizedNames><LocalizedName description="Opportunity Main Form" languagecode="1033" /></LocalizedNames>
+        <formLibraries>
+          <Library name="contoso_opportunity_form.js" />
+        </formLibraries>
+      </systemform>
+    </forms>
+  </FormXml>
+</Entity>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ImportExportXml version="9.2.26121.214" SolutionPackageVersion="9.2" languagecode="1033" generatedBy="CrmLive">
+  <SolutionManifest>
+    <UniqueName>ContosoSalesGovernance</UniqueName>
+    <LocalizedNames>
+      <LocalizedName description="Contoso Sales Governance &amp; Discount Control" languagecode="1033" />
+    </LocalizedNames>
+    <Descriptions>
+      <Description description="Enterprise Dynamics 365 Sales governance solution managing account credit limits, opportunity discount validations, and multi-stage approval flows." languagecode="1033" />
+    </Descriptions>
+    <Version>1.4.2.0</Version>
+    <Managed>0</Managed>
+    <Publisher>
+      <UniqueName>contoso</UniqueName>
+      <LocalizedNames>
+        <LocalizedName description="Contoso Enterprise CRM" languagecode="1033" />
+      </LocalizedNames>
+      <CustomizationPrefix>contoso</CustomizationPrefix>
+    </Publisher>
+  </SolutionManifest>
+</ImportExportXml>
