@@ -14,6 +14,8 @@ permissions:
 jobs:
   verify-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DATAVERSE_SOLUTION_ATLAS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,7 +28,7 @@ jobs:
       - name: Run CLI ALM audit report
         run: npm run audit
       - name: Deploy live to Firebase Hosting (when secret is configured)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.FIREBASE_SERVICE_ACCOUNT_DATAVERSE_SOLUTION_ATLAS != ''
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.FIREBASE_SA != ''
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
@@ -34,7 +36,7 @@ jobs:
           channelId: live
           projectId: dataverse-solution-atlas
       - name: Deploy Firebase PR preview channel (when secret is configured)
-        if: github.event_name == 'pull_request' && secrets.FIREBASE_SERVICE_ACCOUNT_DATAVERSE_SOLUTION_ATLAS != ''
+        if: github.event_name == 'pull_request' && env.FIREBASE_SA != ''
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
