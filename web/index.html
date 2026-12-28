@@ -33,6 +33,7 @@
       <div class="view-tabs" role="tablist" aria-label="Workspace view">
         <button type="button" class="tab-btn" data-tab="graph" aria-selected="true">Graph</button>
         <button type="button" class="tab-btn" data-tab="risks" aria-selected="false">Risks <span id="risk-tab-count" class="count-chip">0</span></button>
+        <button type="button" class="tab-btn" data-tab="roles" aria-selected="false">Roles <span id="roles-tab-count" class="count-chip role-chip">0</span></button>
         <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Diff</button>
         <button type="button" class="tab-btn" data-tab="export" aria-selected="false">Mermaid &amp; MCP</button>
       </div>
@@ -158,6 +159,37 @@
           <span id="risk-match-count" class="muted" style="font-size:0.78rem;margin-left:auto;"></span>
         </div>
         <div id="risk-list" class="risk-list"></div>
+      </section>
+
+      <section id="view-roles" class="view-panel" aria-label="Security Role privilege matrix" hidden>
+        <div class="risk-header">
+          <div>
+            <h2>Security Role Privilege Matrix</h2>
+            <p id="roles-summary" class="muted">Least-privilege depth matrix across every Dataverse Security Role packaged in this solution.</p>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" id="export-roles-csv-btn" class="mini-btn no-print">⬇ Export Matrix CSV</button>
+          </div>
+        </div>
+        <div class="risk-toolbar-row no-print">
+          <select id="role-filter-select" class="role-select" aria-label="Filter by Security Role">
+            <option value="all">All Security Roles</option>
+          </select>
+          <input id="role-table-search" type="search" class="risk-search-input" placeholder="Filter by table logical name (e.g. opportunity, admin_app)…" aria-label="Filter Security Role matrix by table" autocomplete="off">
+          <label class="toggle-row" style="margin:0;">
+            <input type="checkbox" id="role-global-delete-only">
+            <span>Global Delete Only</span>
+          </label>
+          <span id="role-match-count" class="muted" style="font-size:0.78rem;margin-left:auto;"></span>
+        </div>
+        <div class="role-legend muted">
+          <span><b class="depth-dot depth-global">●</b> Global (Org)</span>
+          <span><b class="depth-dot depth-deep">◕</b> Deep (Parent:Child BU)</span>
+          <span><b class="depth-dot depth-local">◑</b> Local (BU)</span>
+          <span><b class="depth-dot depth-basic">◔</b> Basic (User)</span>
+          <span><b class="depth-dot depth-danger">●</b> Org-Wide Delete Risk</span>
+        </div>
+        <div id="role-matrix-wrap" class="role-matrix-wrap"></div>
       </section>
 
       <section id="view-diff" class="view-panel" aria-label="Solution snapshot and layer diff" hidden>

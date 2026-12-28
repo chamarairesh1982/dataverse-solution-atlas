@@ -255,13 +255,16 @@ namespace DataverseSolutionAtlas.XrmToolBox
                         }
                     }
 
+                    var compiledDllFindings = CompiledAssemblyAuditor.InspectSolutionZip(zipBytes);
+
                     args.Result = new
                     {
                         type = "dataverse-atlas:load-zip",
                         fileName = $"{selected.UniqueName}_{selected.Version}.zip",
                         base64Zip = Convert.ToBase64String(zipBytes),
                         activeLayers,
-                        sourceNote = $"XrmToolBox ({ConnectionDetail?.ConnectionName ?? "Dataverse"} · {activeLayers.Count} active layers checked)"
+                        compiledDllFindings,
+                        sourceNote = $"XrmToolBox ({ConnectionDetail?.ConnectionName ?? "Dataverse"} · {activeLayers.Count} active layers · {compiledDllFindings.Count} DLL checks)"
                     };
                 },
                 PostWorkCallBack = args =>
@@ -288,12 +291,14 @@ namespace DataverseSolutionAtlas.XrmToolBox
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 var bytes = File.ReadAllBytes(dlg.FileName);
                 var name = Path.GetFileName(dlg.FileName);
+                var compiledDllFindings = CompiledAssemblyAuditor.InspectSolutionZip(bytes);
                 PostToWebView(new
                 {
                     type = "dataverse-atlas:load-zip",
                     fileName = name,
                     base64Zip = Convert.ToBase64String(bytes),
-                    sourceNote = $"XrmToolBox Local File: {name}"
+                    compiledDllFindings,
+                    sourceNote = $"XrmToolBox Local File: {name} ({compiledDllFindings.Count} DLL checks)"
                 });
                 _lblStatus.Text = $"Loaded local file: {name}";
             }

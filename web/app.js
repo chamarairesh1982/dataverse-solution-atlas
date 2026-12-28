@@ -59,6 +59,9 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     riskSeverity: 'all',
     riskQuery: '',
     groupRisksByRule: false,
+    roleFilter: 'all',
+    roleTableQuery: '',
+    roleGlobalDeleteOnly: false,
     expandedLanes: new Set(),
     lastDiff: null,
     viewBox: { x: -30, y: -20, w: 1320, h: 740 },
@@ -703,11 +706,117 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     });
   }
 
+  const ROLE_VERBS = ['Create', 'Read', 'Write', 'Delete', 'Append', 'AppendTo', 'Assign', 'Share'];
+
+  function buildRoleMatrixRows() {
+    const roles = (state.atlas?.nodes || []).filter((n) => n.type === 'security_role');
+    const rows = [];
+    for (const role of roles) {
+      const byTable = new Map();
+      for (const p of role.metadata?.privileges || []) {
+        const tbl = String(p.table || '').toLowerCase();
+        if (!tbl) continue;
+        if (!byTable.has(tbl)) byTable.set(tbl, {});
+        byTable.get(tbl)[p.verb] = p.level;
+      }
+      for (const [table, verbs] of [...byTable.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+        rows.push({
+          roleId: role.id,
+          roleName: role.displayName,
+          table,
+          verbs,
+          hasGlobalDelete: String(verbs.Delete || '').toLowerCase() === 'global',
+        });
+      }
+    }
+    return { roles, rows };
+  }
+
+  function renderDepthCell(verb, level) {
+    if (!level) return '<span class="muted">—</span>';
+    const norm = String(level).toLowerCase();
+    const isDanger = verb === 'Delete' && norm === 'global';
+    const meta =
+      norm === 'global'
+        ? { sym: '●', label: 'Global', cls: isDanger ? 'depth-danger' : 'depth-global' }
+        : norm === 'deep'
+          ? { sym: '◕', label: 'Deep', cls: 'depth-deep' }
+          : norm === 'local'
+            ? { sym: '◑', label: 'Local', cls: 'depth-local' }
+            : norm === 'basic'
+              ? { sym: '◔', label: 'Basic', cls: 'depth-basic' }
+              : { sym: '○', label: level, cls: 'muted' };
+    return `<span class="depth-badge ${meta.cls}" title="${escapeHtml(verb)}: ${escapeHtml(level)}">${meta.sym} ${escapeHtml(meta.label)}</span>`;
+  }
+
+  function renderRolesMatrix() {
+    const wrap = $('#role-matrix-wrap');
+    if (!wrap || !state.atlas) return;
+    const { roles, rows } = buildRoleMatrixRows();
+    if ($('#roles-tab-count')) $('#roles-tab-count').textContent = String(roles.length);
+
+    const sel = $('#role-filter-select');
+    if (sel) {
+      const prev = state.roleFilter;
+      sel.innerHTML =
+        `<option value="all">All Security Roles (${roles.length})</option>` +
+        roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.displayName)}</option>`).join('');
+      sel.value = roles.some((r) => r.id === prev) ? prev : 'all';
+      state.roleFilter = sel.value;
+    }
+
+    const q = state.roleTableQuery.trim().toLowerCase();
+    const filtered = rows.filter((r) => {
+      if (state.roleFilter !== 'all' && r.roleId !== state.roleFilter) return false;
+      if (state.roleGlobalDeleteOnly && !r.hasGlobalDelete) return false;
+      if (q && !r.table.includes(q) && !r.roleName.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const globalDeleteCount = rows.filter((r) => r.hasGlobalDelete).length;
+    if ($('#roles-summary')) {
+      $('#roles-summary').textContent =
+        `${roles.length} Security ${roles.length === 1 ? 'Role' : 'Roles'} · ${rows.length} Table Privilege Rows · ${globalDeleteCount} Org-Wide (Global) Delete Grants`;
+    }
+    if ($('#role-match-count')) {
+      $('#role-match-count').textContent = `${filtered.length} of ${rows.length} rows`;
+    }
+
+    if (filtered.length === 0) {
+      wrap.innerHTML =
+        '<p class="muted" style="padding:1rem;">No Security Role table privileges match the current filter.</p>';
+      return;
+    }
+
+    const headerCells = ROLE_VERBS.map((v) => `<th>${v}</th>`).join('');
+    const bodyRows = filtered
+      .map((r) => {
+        const tblNode = state.nodesById.get(`table:${r.table}`);
+        const tblCell = tblNode
+          ? `<button type="button" class="edge-link role-jump" data-id="${escapeHtml(tblNode.id)}">${escapeHtml(r.table)}</button>`
+          : `<code>${escapeHtml(r.table)}</code>`;
+        const roleCell = `<button type="button" class="edge-link role-jump" data-id="${escapeHtml(r.roleId)}">${escapeHtml(r.roleName)}</button>`;
+        const verbCells = ROLE_VERBS.map((v) => `<td>${renderDepthCell(v, r.verbs[v])}</td>`).join('');
+        return `<tr><td>${roleCell}</td><td>${tblCell}</td>${verbCells}</tr>`;
+      })
+      .join('');
+
+    wrap.innerHTML = `<table class="role-matrix"><thead><tr><th>Security Role</th><th>Dataverse Table</th>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table>`;
+
+    $$('#role-matrix-wrap .role-jump').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchTab('graph');
+        selectComponent(btn.dataset.id);
+      });
+    });
+  }
+
   function renderAll() {
     renderTypeFilters();
     renderComponentList();
     renderGraph();
     renderRisks();
+    renderRolesMatrix();
     renderDossier();
     renderExport();
   }
@@ -1112,6 +1221,34 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       renderRisks();
     });
 
+    $('#role-filter-select')?.addEventListener('change', (ev) => {
+      state.roleFilter = ev.target.value;
+      renderRolesMatrix();
+    });
+    $('#role-table-search')?.addEventListener('input', (ev) => {
+      state.roleTableQuery = ev.target.value;
+      renderRolesMatrix();
+    });
+    $('#role-global-delete-only')?.addEventListener('change', (ev) => {
+      state.roleGlobalDeleteOnly = ev.target.checked;
+      renderRolesMatrix();
+    });
+    $('#export-roles-csv-btn')?.addEventListener('click', () => {
+      if (!state.atlas) return;
+      const { rows } = buildRoleMatrixRows();
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const header = ['Role', 'Table', ...ROLE_VERBS].map(esc).join(',');
+      const lines = [
+        header,
+        ...rows.map((r) => [r.roleName, r.table, ...ROLE_VERBS.map((v) => r.verbs[v] || '')].map(esc).join(',')),
+      ];
+      triggerDownload(
+        `${state.atlas.solution.uniqueName || 'solution'}-security-role-matrix.csv`,
+        lines.join('\n') + '\n',
+        'text/csv;charset=utf-8'
+      );
+    });
+
     // Resizable Left & Right Panels
     const workspace = $('#workspace');
     function wireResizer(handleId, cssVar, side, minPx, maxPx) {
@@ -1278,6 +1415,9 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       if (Array.isArray(payload.activeLayers) && payload.activeLayers.length > 0) {
         fileMap.set('Other/ActiveLayers.json', JSON.stringify({ value: payload.activeLayers }, null, 2));
       }
+      if (Array.isArray(payload.compiledDllFindings) && payload.compiledDllFindings.length > 0) {
+        fileMap.set('Other/CompiledDllFindings.json', JSON.stringify({ findings: payload.compiledDllFindings }, null, 2));
+      }
       const parsed = buildSolutionAtlasFromFiles(fileMap, name.replace(/\.zip$/i, ''));
       applyAtlas(parsed, payload.sourceNote || `Host ZIP: ${name} (100% local)`);
       $('#reset-sample-btn').hidden = false;
@@ -1303,7 +1443,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
   }
 
   function notifyHostReady() {
-    const msg = { type: 'dataverse-atlas:ready', version: '1.4.0' };
+    const msg = { type: 'dataverse-atlas:ready', version: '1.5.0' };
     try {
       if (window.chrome?.webview) {
         window.chrome.webview.postMessage(msg);

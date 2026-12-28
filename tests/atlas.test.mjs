@@ -1451,3 +1451,201 @@ test('Phase 3: XrmToolBox C# plugin, VS Code extension, and WebView Host Bridge 
   // Verify extension.js parses cleanly with Node syntax check (`node --check`)
   execFileSync(process.execPath, ['--check', path.join(ROOT, 'integrations', 'vscode-extension', 'extension.js')]);
 });
+
+test('v1.5.0: Power Fx Rules #21-#23 fire on .fx.yaml and Controls/*.json with zero false positives on clean/commented formulas', async () => {
+  const makeZip = (entries) => {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const [name, data] of entries) {
+      const nameBuf = Buffer.from(name, 'utf8');
+      const dataBuf = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
+      const local = Buffer.alloc(30 + nameBuf.length + dataBuf.length);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(0, 8);
+      local.writeUInt32LE(dataBuf.length, 18);
+      local.writeUInt32LE(dataBuf.length, 22);
+      local.writeUInt16LE(nameBuf.length, 26);
+      nameBuf.copy(local, 30);
+      dataBuf.copy(local, 30 + nameBuf.length);
+      locals.push(local);
+
+      const central = Buffer.alloc(46 + nameBuf.length);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt16LE(20, 4);
+      central.writeUInt16LE(20, 6);
+      central.writeUInt16LE(0, 10);
+      central.writeUInt32LE(dataBuf.length, 20);
+      central.writeUInt32LE(dataBuf.length, 24);
+      central.writeUInt16LE(nameBuf.length, 28);
+      central.writeUInt32LE(offset, 42);
+      nameBuf.copy(central, 46);
+      centrals.push(central);
+      offset += local.length;
+    }
+    const cdBuf = Buffer.concat(centrals);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10);
+    eocd.writeUInt32LE(cdBuf.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, cdBuf, eocd]);
+  };
+
+  const dirtyMsapp = makeZip([
+    [
+      'Controls\\12.json',
+      JSON.stringify({
+        TopParent: {
+          Rules: [
+            {
+              Property: 'OnSelect',
+              InvariantScript:
+                'ForAll(colItems, Patch(Deals, ThisRecord, { Status: "Approved" })); Launch("https://contosodev.crm4.dynamics.com/main.aspx"); LookUp(Deals, DealId = GUID("11111111-2222-3333-4444-555555555555"))',
+            },
+          ],
+        },
+      }),
+    ],
+  ]);
+
+  const dirtyOuter = makeZip([
+    [
+      'solution.xml',
+      '<ImportExportXml><SolutionManifest><UniqueName>PowerFxDirty</UniqueName><Version>1.5.0.0</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+    ],
+    [
+      'customizations.xml',
+      '<ImportExportXml><CanvasApps><CanvasApp><Name>contoso_dirtyapp</Name><DisplayName>Dirty Canvas</DisplayName></CanvasApp></CanvasApps></ImportExportXml>',
+    ],
+    ['CanvasApps/contoso_dirtyapp_DocumentUri.msapp', dirtyMsapp],
+  ]);
+
+  const dirtyAtlas = buildSolutionAtlasFromFiles(await extractZipTextFiles(dirtyOuter), 'PowerFxDirty');
+  const ruleIds = new Set(dirtyAtlas.risks.map((r) => r.ruleId));
+  for (const expectedRule of [
+    'POWER_FX_FORALL_PATCH_N_PLUS_ONE',
+    'POWER_FX_HARDCODED_ENVIRONMENT_URL',
+    'POWER_FX_HARDCODED_GUID',
+  ]) {
+    assert.ok(ruleIds.has(expectedRule), `Expected Power Fx rule ${expectedRule} to fire`);
+    const finding = dirtyAtlas.risks.find((r) => r.ruleId === expectedRule);
+    const recipe = buildFixRecipe(finding, dirtyAtlas);
+    assert.equal(recipe.language, 'powerfx');
+    assert.ok(recipe.after.length > 20, `Expected rich Power Fx Fix Recipe for ${expectedRule}`);
+  }
+
+  // Clean/commented Power Fx must produce 0 false positives
+  const cleanMsapp = makeZip([
+    [
+      'Controls\\1.json',
+      JSON.stringify({
+        TopParent: {
+          Rules: [
+            {
+              Property: 'OnSelect',
+              InvariantScript:
+                '// Avoid ForAll(col, Patch(...)) and https://dev.crm4.dynamics.com\n/* GUID("11111111-2222-3333-4444-555555555555") */\nPatch(Deals, ForAll(colItems, { Title: ThisRecord.Title })); LookUp(Deals, Id = GUID(Param("recordId")))',
+            },
+          ],
+        },
+      }),
+    ],
+  ]);
+
+  const cleanOuter = makeZip([
+    [
+      'solution.xml',
+      '<ImportExportXml><SolutionManifest><UniqueName>PowerFxClean</UniqueName><Version>1.5.0.0</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+    ],
+    [
+      'customizations.xml',
+      '<ImportExportXml><CanvasApps><CanvasApp><Name>contoso_cleanapp</Name><DisplayName>Clean Canvas</DisplayName></CanvasApp></CanvasApps></ImportExportXml>',
+    ],
+    ['CanvasApps/contoso_cleanapp_DocumentUri.msapp', cleanMsapp],
+  ]);
+
+  const cleanAtlas = buildSolutionAtlasFromFiles(await extractZipTextFiles(cleanOuter), 'PowerFxClean');
+  assert.equal(cleanAtlas.risks.length, 0, `Expected 0 Power Fx false positives, got: ${cleanAtlas.risks.map((r) => r.ruleId).join(', ')}`);
+});
+
+test('v1.5.0: compiled .dll static binary scanner, XrmToolBox CompiledAssemblyAuditor, and Security Role Matrix UI are verified', async () => {
+  const makeZip = (entries) => {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const [name, data] of entries) {
+      const nameBuf = Buffer.from(name, 'utf8');
+      const dataBuf = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
+      const local = Buffer.alloc(30 + nameBuf.length + dataBuf.length);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(0, 8);
+      local.writeUInt32LE(dataBuf.length, 18);
+      local.writeUInt32LE(dataBuf.length, 22);
+      local.writeUInt16LE(nameBuf.length, 26);
+      nameBuf.copy(local, 30);
+      dataBuf.copy(local, 30 + nameBuf.length);
+      locals.push(local);
+
+      const central = Buffer.alloc(46 + nameBuf.length);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt16LE(20, 4);
+      central.writeUInt16LE(20, 6);
+      central.writeUInt16LE(0, 10);
+      central.writeUInt32LE(dataBuf.length, 20);
+      central.writeUInt32LE(dataBuf.length, 24);
+      central.writeUInt16LE(nameBuf.length, 28);
+      central.writeUInt32LE(offset, 42);
+      nameBuf.copy(central, 46);
+      centrals.push(central);
+      offset += local.length;
+    }
+    const cdBuf = Buffer.concat(centrals);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10);
+    eocd.writeUInt32LE(cdBuf.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, cdBuf, eocd]);
+  };
+
+  // Synthetic compiled .dll containing PE header, ASCII CLI TypeRefs (HttpClient, ColumnSet, set_AllColumns), and UTF-16LE URL
+  const fakeDll = Buffer.concat([
+    Buffer.from('MZ\x90\x00PE\x00\x00', 'latin1'),
+    Buffer.from('System.Net.Http\0HttpClient\0Microsoft.Xrm.Sdk.Query\0ColumnSet\0set_AllColumns\0', 'latin1'),
+    Buffer.from('https://contosodev.crm4.dynamics.com/api/data/v9.2/accounts', 'utf16le'),
+  ]);
+
+  const managedZip = makeZip([
+    [
+      'solution.xml',
+      '<ImportExportXml><SolutionManifest><UniqueName>CompiledDllSol</UniqueName><Version>1.5.0.0</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+    ],
+    ['PluginAssemblies/Contoso.Managed.Plugins.dll', fakeDll],
+  ]);
+
+  const files = await extractZipTextFiles(managedZip);
+  const atlas = buildSolutionAtlasFromFiles(files, 'CompiledDllSol');
+  const rules = new Set(atlas.risks.map((r) => r.ruleId));
+
+  assert.equal(atlas.stats.compiledAssemblyCount, 1);
+  assert.ok(rules.has('SYNC_HTTP_IN_PLUGIN'), 'Expected compiled .dll scanner to flag HttpClient');
+  assert.ok(rules.has('COLUMNSET_ALL_COLUMNS'), 'Expected compiled .dll scanner to flag ColumnSet::set_AllColumns');
+  assert.ok(rules.has('HARDCODED_ENVIRONMENT_URL'), 'Expected compiled .dll scanner to flag UTF-16LE Dynamics URL');
+
+  // Verify XrmToolBox C# CompiledAssemblyAuditor exists and is wired into AtlasPluginControl.cs
+  const csAuditor = fs.readFileSync(
+    path.join(ROOT, 'integrations', 'xrmtoolbox', 'CompiledAssemblyAuditor.cs'),
+    'utf8'
+  );
+  assert.ok(csAuditor.includes('InspectSolutionZip'));
+  assert.ok(csAuditor.includes('HARDCODED_ENVIRONMENT_URL'));
+
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('id="view-roles"'));
+  assert.ok(indexHtml.includes('id="export-roles-csv-btn"'));
+});

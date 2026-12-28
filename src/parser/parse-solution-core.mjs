@@ -1339,15 +1339,15 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     }
   }
 
-  // 13d. Parse nested .msapp!Src/*.fx.yaml Power Fx formulas for column references
+  // 13d. Parse nested .msapp!Src/*.fx.yaml & .msapp!Controls/*.json Power Fx formulas
   const fxFiles = files.filter((f) => /\.msapp!src\/[^/]+\.fx\.yaml$/i.test(f.relPath));
   for (const fxf of fxFiles) {
     const fx = fileContents.get(fxf.relPath);
     if (!fx) continue;
     const parentAppPath = fxf.relPath.split('!')[0];
     const baseMsapp = getBaseName(parentAppPath, '.msapp').replace(/_DocumentUri$/i, '');
-    const caId = canvasByUnique.get(baseMsapp.toLowerCase());
-    if (!caId) continue;
+    const caId = canvasByUnique.get(baseMsapp.toLowerCase()) || `canvas_app:${slugify(baseMsapp)}`;
+    rawSources.push({ relPath: fxf.relPath, kind: 'power_fx', componentId: caId, content: fx });
     const caNode = nodes.get(caId);
     const appTables = caNode?.metadata?.dataSources || [];
     for (const tbl of appTables) {
@@ -1355,12 +1355,50 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
       if (!fields) continue;
       for (const col of fields) {
         if (col.length < 4) continue;
-        const re = new RegExp(`\\b${col.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\b`, 'i');
+        const re = new RegExp(`\\b${col.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
         const m = re.exec(fx);
         if (m) {
           addEdge(caId, `field:${tbl}.${col}`, 'uses_field', makeReceipt(fxf.relPath, fx, m.index, 'static_ref'), 'Power Fx formula');
         }
       }
+    }
+  }
+
+  // 13e. Parse embedded Microsoft .msapp!Controls/*.json InvariantScript Power Fx formulas
+  const msappCtrlFiles = files.filter((f) => /\.msapp!controls\/\d+\.json$/i.test(f.relPath));
+  for (const cf of msappCtrlFiles) {
+    const raw = fileContents.get(cf.relPath);
+    if (!raw || !raw.includes('InvariantScript')) continue;
+    const parentAppPath = cf.relPath.split('!')[0];
+    const baseMsapp = getBaseName(parentAppPath, '.msapp').replace(/_DocumentUri$/i, '');
+    let caId = canvasByUnique.get(baseMsapp.toLowerCase());
+    if (!caId) {
+      for (const [uname, id] of canvasByUnique.entries()) {
+        if (baseMsapp.toLowerCase().startsWith(uname) || uname.startsWith(baseMsapp.toLowerCase())) {
+          caId = id;
+          break;
+        }
+      }
+    }
+    const scriptChunks = [];
+    const invRe = /"InvariantScript"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+    let im;
+    while ((im = invRe.exec(raw)) !== null) {
+      const s = im[1];
+      if (!s || s.length < 8) continue;
+      try {
+        scriptChunks.push(JSON.parse(`"${s}"`));
+      } catch {
+        scriptChunks.push(s.replace(/\\n/g, '\n').replace(/\\"/g, '"'));
+      }
+    }
+    if (scriptChunks.length > 0) {
+      rawSources.push({
+        relPath: cf.relPath,
+        kind: 'power_fx',
+        componentId: caId || `canvas_app:${slugify(baseMsapp)}`,
+        content: scriptChunks.join('\n'),
+      });
     }
   }
 
@@ -1396,11 +1434,40 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     }
   }
 
-  // 17. Track compiled Plugin Assemblies (*.dll) for transparent static scope disclosure
+  // 17. Track compiled Plugin Assemblies (*.dll) & load binary audit findings (XrmToolBox or zip-reader)
   const compiledAssemblies = files
     .filter((f) => f.ext === '.dll')
     .map((f) => f.relPath)
     .sort();
+
+  const compiledDllFindings = [];
+  const dllScanFiles = files.filter(
+    (f) => /(^|\/)compileddllfindings\.json$/i.test(f.relPath) || /\.dll\.dllscan\.json$/i.test(f.relPath)
+  );
+  for (const dsf of dllScanFiles) {
+    const raw = fileContents.get(dsf.relPath);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.findings) ? parsed.findings : [];
+      for (const item of list) {
+        if (!item?.ruleId) continue;
+        const asmPath = item.assembly || dsf.relPath.replace(/\.dllscan\.json$/i, '');
+        compiledDllFindings.push({
+          ...item,
+          assembly: asmPath,
+          receipt: {
+            file: asmPath,
+            line: 1,
+            excerpt: item.excerpt || `Compiled binary audit (${asmPath})`,
+            evidenceType: 'static_ref',
+          },
+        });
+      }
+    } catch {
+      // Ignore malformed DLL scan JSON
+    }
+  }
 
   // 14. Parse Power Pages Web Templates (*.liquid / WebTemplates/*.html)
   const portalFiles = files.filter(
@@ -1479,6 +1546,7 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     missingConnectionRefs,
     activeLayerOverrides,
     compiledAssemblies,
+    compiledDllFindings,
     rawSources,
     fileCount: files.length,
   };

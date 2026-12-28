@@ -141,6 +141,21 @@ export function buildFixRecipe(finding, atlas) {
       after = 'POST /api/data/v9.2/RemoveActiveCustomizations\n{\n  "SolutionComponentName": "Entity",\n  "ComponentId": "<component-guid>"\n}\n// Or open Solution Layers in make.powerapps.com -> "Remove active customizations"';
       break;
     }
+    case 'POWER_FX_FORALL_PATCH_N_PLUS_ONE': {
+      language = 'powerfx';
+      after = '// Batch all writes in ONE Dataverse request instead of N+1 calls:\nPatch(\n    Accounts,\n    ForAll(\n        colUpdates As item,\n        { Account: item.Account, \'Credit Limit\': item.NewLimit }\n    )\n)';
+      break;
+    }
+    case 'POWER_FX_HARDCODED_ENVIRONMENT_URL': {
+      language = 'powerfx';
+      after = '// Read target URL from a Dataverse Environment Variable:\nSet(\n    varAppBaseUrl,\n    LookUp(\'Environment Variable Values\', \'Environment Variable Definition\'.\'Schema Name\' = "contoso_AppBaseUrl").Value\n);\nLaunch(varAppBaseUrl & "/main.aspx")';
+      break;
+    }
+    case 'POWER_FX_HARDCODED_GUID': {
+      language = 'powerfx';
+      after = '// Resolve reference record by stable logical code instead of a hardcoded GUID:\nSet(varDefaultConfig, LookUp(Configurations, \'Config Code\' = "DEFAULT_APPROVAL"))';
+      break;
+    }
     default:
       break;
   }

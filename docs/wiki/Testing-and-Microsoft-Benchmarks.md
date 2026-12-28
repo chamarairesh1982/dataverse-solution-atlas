@@ -49,7 +49,7 @@ Testing against real Microsoft solutions surfaced and permanently resolved four 
 
 ---
 
-## 2. Automated Test Suite Matrix (22/22 Suites Passing)
+## 2. Automated Test Suite Matrix (25/25 Suites Passing)
 
 Run the full automated test suite locally in under 2 seconds with zero setup:
 
@@ -81,6 +81,9 @@ node --test tests/atlas.test.mjs
 | 20 | Managed/Unmanaged Transitions & Full Report Roundtrip | Verifies `unmanaged_to_managed`, `managed_to_unmanaged_warning`, and `unchanged` transitions alongside OASIS SARIF 2.1.0, CSV, and Markdown CAB report roundtrips. |
 | 21 | Direct `.zip` CLI Single & Multi-Solution Portfolio Build | Spawns `node src/cli.mjs build --source ./SolA.zip` and `--source ./SolA.zip,./SolB.zip` directly without `pac solution unpack`, verifying single-ZIP build and cross-solution layer collision detection. |
 | 22 | Phase 2 Deep Parsing: `.msapp` Power Fx/DataSources, Child Flows, Rule #20 Active Layers & `.dll` Transparency | Verifies nested `.msapp` Canvas App → Table/Field/Flow edges, `Display Name (schema_name)` Env Vars, `workflowReferenceName` child flows, Rule #20 `UNMANAGED_ACTIVE_LAYER_OVERRIDE` (static + live `msdyn_componentlayers`), Fix Recipe, and compiled `.dll` scope disclosure. |
+| 23 | Phase 3 Ecosystem Distribution: XrmToolBox C# Plugin, VS Code Extension & Host Bridge | Validates `.NET 4.8` XrmToolBox `.csproj`/`.nuspec`/`AtlasPluginControl.cs`, VS Code extension manifest + syntax (`node --check`), and `web/app.js` `postMessage` Host Bridge. |
+| 24 | `v1.5.0` Power Fx Rules (#21–#23) Positive & Negative Matrix | Triggers `POWER_FX_FORALL_PATCH_N_PLUS_ONE`, `POWER_FX_HARDCODED_ENVIRONMENT_URL`, and `POWER_FX_HARDCODED_GUID` on embedded `Controls/*.json` & `.fx.yaml`, verifies `powerfx` Fix Recipes, and confirms **0 false positives** on commented/clean formulas. |
+| 25 | `v1.5.0` Compiled `.dll` Binary Scanner & Security Role Matrix | Verifies safe raw-byte PE/UTF-16LE scanning for `HttpClient`, `ColumnSet::set_AllColumns`, and hardcoded Dynamics URLs in Managed `.zip` `.dll`s, XrmToolBox `CompiledAssemblyAuditor.cs`, and the `Roles` Security Matrix UI. |
 
 ---
 

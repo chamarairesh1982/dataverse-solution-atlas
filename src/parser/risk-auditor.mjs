@@ -305,6 +305,69 @@ export function auditParsedSolution(parsed) {
       }
     }
 
+    if (kind === 'power_fx') {
+      const componentId = src.componentId || `file:${relPath}`;
+      // Strip block /* ... */ and line // ... comments (preserving https:// and http:// URLs)
+      const stripped = content
+        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+        .replace(/(https?:\/\/)|\/\/[^\n]*/gi, (m, proto) => (proto ? m : ' '.repeat(m.length)));
+
+      // Rule 21: Power Fx ForAll(..., Patch(...)) N+1 network call anti-pattern
+      const forAllRe = /\bForAll\s*\(/gi;
+      let fam;
+      while ((fam = forAllRe.exec(stripped)) !== null) {
+        const windowTxt = stripped.slice(fam.index, fam.index + 500);
+        if (/\b(?:Patch|UpdateIf|RemoveIf)\s*\(/i.test(windowTxt)) {
+          addFinding({
+            ruleId: 'POWER_FX_FORALL_PATCH_N_PLUS_ONE',
+            title: 'Power Fx ForAll() wraps Patch/UpdateIf (N+1 Dataverse API throttling risk)',
+            severity: 'high',
+            category: 'performance',
+            componentId,
+            summary: `Canvas App formula executes Patch/UpdateIf inside ForAll() in "${relPath}". Each loop iteration sends a separate network call to Dataverse, causing severe latency and API throttling on large collections.`,
+            remediation: 'Invert the pattern to batch writes in a single request: Patch(DataSource, ForAll(Collection, { ... })) or offload bulk mutations to a Power Automate flow / Custom API.',
+            receipt: makeReceipt(relPath, content, fam.index, 'static_ref'),
+          });
+          break; // Report once per screen/file to avoid spam
+        }
+      }
+
+      // Rule 22: Hardcoded Dynamics 365 environment URL inside Power Fx formula
+      DYNAMICS_URL_RE.lastIndex = 0;
+      let uMatch;
+      while ((uMatch = DYNAMICS_URL_RE.exec(stripped)) !== null) {
+        addFinding({
+          ruleId: 'POWER_FX_HARDCODED_ENVIRONMENT_URL',
+          title: 'Hardcoded Dynamics 365 environment URL in Canvas App Power Fx formula',
+          severity: 'critical',
+          category: 'alm',
+          componentId,
+          summary: `Canvas App formula hardcodes "${uMatch[0]}" in "${relPath}". Promoting this app to Test or Production will still launch or query the wrong Dataverse environment.`,
+          remediation: 'Store the environment URL in a Dataverse Environment Variable and read it via the Environment Variable Values table (or Host/Param context).',
+          receipt: makeReceipt(relPath, content, uMatch.index, 'static_ref'),
+        });
+      }
+
+      // Rule 23: Hardcoded record GUID literal inside Power Fx formula
+      GUID_RE.lastIndex = 0;
+      let gMatch;
+      while ((gMatch = GUID_RE.exec(stripped)) !== null) {
+        const guidVal = gMatch[1].toLowerCase();
+        if (guidVal === '00000000-0000-0000-0000-000000000000') continue;
+        addFinding({
+          ruleId: 'POWER_FX_HARDCODED_GUID',
+          title: `Hardcoded Dataverse record GUID (${guidVal}) in Canvas App Power Fx`,
+          severity: 'high',
+          category: 'alm',
+          componentId,
+          summary: `Power Fx formula hardcodes record GUID "${guidVal}" in "${relPath}", which breaks when migrating between Dev, Test, and Production unless records share identical GUIDs.`,
+          remediation: 'Look up configuration/reference records by a unique logical key or Environment Variable instead of hardcoding a record GUID.',
+          receipt: makeReceipt(relPath, content, gMatch.index, 'static_ref'),
+        });
+        break; // Cap per screen/file
+      }
+    }
+
     if (kind === 'service_endpoint') {
       const matchingNode = [...parsed.nodes.values()].find(
         (n) => n.type === 'service_endpoint' && n.metadata?.file === relPath
@@ -436,6 +499,24 @@ export function auditParsedSolution(parsed) {
       summary: `An unmanaged "Active" customization layer sits on top of managed ${ov.componentType} "${ov.componentName}". Future managed solution upgrades will be silently masked by this active layer until it is removed.`,
       remediation: 'Inspect Solution Layers in make.powerapps.com (or call Dataverse RemoveActiveCustomizations Web API) to remove the unmanaged Active layer and fold legitimate changes back into Dev.',
       receipt: ov.receipt,
+    });
+  }
+
+  // Compiled Plugin Assembly (.dll) binary audit findings (from XrmToolBox C# CompiledAssemblyAuditor or zip-reader)
+  const seenDllKeys = new Set();
+  for (const df of parsed.compiledDllFindings || []) {
+    const dedupeKey = `${df.ruleId}|${df.assembly}|${df.excerpt || ''}`;
+    if (seenDllKeys.has(dedupeKey)) continue;
+    seenDllKeys.add(dedupeKey);
+    addFinding({
+      ruleId: df.ruleId,
+      title: df.title || `${df.ruleId} detected in compiled DLL (${df.assembly})`,
+      severity: df.severity || 'high',
+      category: df.category || 'alm',
+      componentId: df.componentId || `file:${df.assembly}`,
+      summary: df.summary || `Static binary inspection of compiled assembly "${df.assembly}" flagged ${df.ruleId}.`,
+      remediation: df.remediation || 'Inspect plugin source code and remove the anti-pattern before deploying.',
+      receipt: df.receipt,
     });
   }
 

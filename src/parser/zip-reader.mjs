@@ -6,7 +6,67 @@
 
 const TEXT_EXTS = new Set(['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html', '.yaml', '.yml']);
 
-const MSAPP_INNER_KEEP_RE = /(?:^|[\\/])(?:references[\\/]datasources\.json|properties\.json|src[\\/][^\\/]+\.fx\.yaml)$/i;
+const MSAPP_INNER_KEEP_RE =
+  /(?:^|[\\/])(?:references[\\/]datasources\.json|properties\.json|controls[\\/]\d+\.json|src[\\/][^\\/]+\.fx\.yaml)$/i;
+
+/**
+ * Pure binary PE/.NET metadata & UTF-16LE user-string (#US) static scanner for
+ * compiled PluginAssemblies/*.dll inside Managed solutions (never executes code).
+ */
+export function scanCompiledDllBytes(bytes, relPath) {
+  const findings = [];
+  if (!bytes || bytes.length < 64) return findings;
+
+  // 1. Scan ASCII metadata strings (#Strings / TypeRef / MemberRef tables)
+  const latin1 = new TextDecoder('latin1').decode(bytes);
+  if (/\b(?:HttpClient|WebClient|HttpWebRequest)\b/.test(latin1)) {
+    findings.push({
+      ruleId: 'SYNC_HTTP_IN_PLUGIN',
+      severity: 'critical',
+      category: 'performance',
+      assembly: relPath,
+      title: `Compiled plugin assembly "${relPath}" references System.Net HTTP client`,
+      summary: `Static binary metadata inspection of compiled assembly "${relPath}" detected an external HTTP client reference (HttpClient/WebClient/HttpWebRequest) without C# source.`,
+      remediation: 'Offload outbound HTTP calls from synchronous plugins to Azure Service Bus, Dataverse Webhook, or an asynchronous Power Automate flow.',
+      excerpt: 'IL/Metadata TypeRef: HttpClient / WebClient',
+    });
+  }
+  if (/\bColumnSet\b/.test(latin1) && /\bset_AllColumns\b/.test(latin1)) {
+    findings.push({
+      ruleId: 'COLUMNSET_ALL_COLUMNS',
+      severity: 'high',
+      category: 'performance',
+      assembly: relPath,
+      title: `Compiled plugin assembly "${relPath}" sets ColumnSet.AllColumns`,
+      summary: `Static binary metadata inspection of compiled assembly "${relPath}" detected ColumnSet.set_AllColumns (equivalent to new ColumnSet(true)).`,
+      remediation: 'Replace new ColumnSet(true) with an explicit list of required Dataverse logical column names.',
+      excerpt: 'IL/Metadata MemberRef: ColumnSet::set_AllColumns',
+    });
+  }
+
+  // 2. Scan UTF-16LE user string (#US) heap for hardcoded Dynamics URLs
+  const utf16 = new TextDecoder('utf-16le').decode(bytes);
+  const urlRe = /https?:\/\/[a-z0-9-]+\.crm\d*\.dynamics\.com[^\x00-\x1f"'<>\s]{0,120}/gi;
+  const seenUrls = new Set();
+  let um;
+  while ((um = urlRe.exec(utf16)) !== null) {
+    const u = um[0];
+    if (seenUrls.has(u.toLowerCase())) continue;
+    seenUrls.add(u.toLowerCase());
+    findings.push({
+      ruleId: 'HARDCODED_ENVIRONMENT_URL',
+      severity: 'critical',
+      category: 'alm',
+      assembly: relPath,
+      title: `Hardcoded Dynamics 365 environment URL inside compiled DLL (${relPath})`,
+      summary: `UTF-16LE user string heap of compiled plugin "${relPath}" embeds "${u}". Deploying across Dev → Test → Prod will route traffic to the wrong environment.`,
+      remediation: 'Read the target URL from a Dataverse Environment Variable or Plugin Unsecure/Secure Configuration.',
+      excerpt: u,
+    });
+  }
+
+  return findings;
+}
 
 async function extractMsappInnerFiles(msappBytes, parentZipPath, result, decoder) {
   try {
@@ -119,7 +179,7 @@ export async function extractZipTextFiles(arrayBuffer) {
     const dotIdx = rawName.lastIndexOf('.');
     const ext = dotIdx >= 0 ? rawName.slice(dotIdx).toLowerCase() : '';
 
-    if (!TEXT_EXTS.has(ext) && ext !== '.msapp') {
+    if (!TEXT_EXTS.has(ext) && ext !== '.msapp' && ext !== '.dll') {
       result.set(rawName, '');
       continue;
     }
@@ -142,6 +202,12 @@ export async function extractZipTextFiles(arrayBuffer) {
     if (ext === '.msapp') {
       result.set(rawName, '');
       await extractMsappInnerFiles(unpacked, rawName, result, decoder);
+    } else if (ext === '.dll') {
+      result.set(rawName, '');
+      const dllFindings = scanCompiledDllBytes(unpacked, rawName);
+      if (dllFindings.length > 0) {
+        result.set(`${rawName}.dllscan.json`, JSON.stringify({ findings: dllFindings }, null, 2));
+      }
     } else {
       result.set(rawName, decoder.decode(unpacked));
     }

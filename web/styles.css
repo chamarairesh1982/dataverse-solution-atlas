@@ -426,6 +426,84 @@ body {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
 }
 
+/* Security Role Privilege Matrix */
+.count-chip.role-chip {
+  background: rgba(56, 189, 248, 0.18);
+  color: var(--accent);
+}
+.role-select {
+  background: var(--bg-elev);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.36rem 0.65rem;
+  font: inherit;
+  font-size: 0.82rem;
+}
+.role-legend {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  margin-bottom: 0.75rem;
+}
+.role-matrix-wrap {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+.role-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.role-matrix th,
+.role-matrix td {
+  padding: 0.48rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+  white-space: nowrap;
+}
+.role-matrix th {
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.role-matrix th:nth-child(1),
+.role-matrix td:nth-child(1),
+.role-matrix th:nth-child(2),
+.role-matrix td:nth-child(2) {
+  text-align: left;
+}
+.role-matrix tr:hover td {
+  background: var(--accent-soft);
+}
+.depth-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.depth-dot { font-style: normal; }
+.depth-global { color: var(--ok); }
+.depth-deep { color: #22d3ee; }
+.depth-local { color: var(--high); }
+.depth-basic { color: var(--accent); }
+.depth-danger {
+  color: var(--critical);
+  background: rgba(251, 113, 133, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.45);
+}
+
 .sidebar, .dossier {
   background: var(--bg-elev);
   border-right: 1px solid var(--border);

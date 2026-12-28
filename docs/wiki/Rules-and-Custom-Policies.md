@@ -1,4 +1,4 @@
-# 3. 20 Built-In Rules & Custom Team Policies
+# 3. 23 Built-In Rules & Custom Team Policies
 
 ## ALM Readiness Score Formula
 
@@ -16,7 +16,7 @@ ALM Score = max(0, 100 - (critical * 18 + high * 10 + medium * 5))
 
 ---
 
-## Complete 20-Rule Reference
+## Complete 23-Rule Reference
 
 | # | Rule ID | Severity | Category | What It Catches |
 | ---: | --- | :--- | :--- | --- |
@@ -40,6 +40,9 @@ ALM Score = max(0, 100 - (critical * 18 + high * 10 + medium * 5))
 | 18 | `BUSINESS_RULE_JS_CONFLICT` | **Medium** | Maintainability | Both a Business Rule and a client JS WebResource manipulate the same Dataverse column |
 | 19 | `CROSS_SOLUTION_LAYER_COLLISION` | **High / Med** | ALM | Two or more solutions modify the same component across Managed/Unmanaged layers (Portfolio mode) |
 | 20 | `UNMANAGED_ACTIVE_LAYER_OVERRIDE` | **Critical** | ALM | Unmanaged `Active` customization layer (`msdyn_componentlayer`) overrides a Managed component in Test/Prod, silently masking future managed upgrades |
+| 21 | `POWER_FX_FORALL_PATCH_N_PLUS_ONE` | **High** | Performance | Canvas App Power Fx executes `Patch`/`UpdateIf`/`RemoveIf` inside `ForAll()` (N+1 Dataverse API throttling loop) |
+| 22 | `POWER_FX_HARDCODED_ENVIRONMENT_URL` | **Critical** | ALM | Hardcoded `.crm*.dynamics.com` environment URL inside Canvas App Power Fx (`Controls/*.json` or `Src/*.fx.yaml`) |
+| 23 | `POWER_FX_HARDCODED_GUID` | **High** | ALM | Hardcoded Dataverse record GUID literal inside Canvas App Power Fx formulas |
 
 *(Plus `SUPPRESSION_EXPIRED` when a configured CAB waiver passes its `expires` date.)*
 
