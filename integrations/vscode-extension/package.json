@@ -2,8 +2,9 @@
   "name": "dataverse-solution-atlas-vscode",
   "displayName": "Dataverse Solution Atlas",
   "description": "Right-click any Dynamics 365 / Power Platform .zip or unpacked solution folder to inspect its citation-pinned dependency graph, blast radius, nested .msapp Power Fx references, and 20 ALM/security rules offline inside VS Code.",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "publisher": "ChamaraIresh",
+  "icon": "icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",

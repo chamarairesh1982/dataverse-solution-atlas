@@ -4,13 +4,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>DataverseSolutionAtlas.XrmToolBox</AssemblyName>
     <RootNamespace>DataverseSolutionAtlas.XrmToolBox</RootNamespace>
-    <Version>1.4.1</Version>
+    <Version>1.4.2</Version>
     <Authors>Chamara Iresh</Authors>
     <Company>Chamara Iresh</Company>
     <Product>Dataverse Solution Atlas for XrmToolBox</Product>
     <Description>Citation-first Dynamics 365 &amp; Dataverse Solution Knowledge Graph, Blast-Radius Explorer, 20-Rule ALM/Security Auditor (including live Active Layer overrides), and Nested .msapp Analyzer inside XrmToolBox.</Description>
     <Copyright>Copyright (c) 2026 Chamara Iresh (MIT)</Copyright>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
     <RepositoryUrl>https://github.com/chamarairesh1982/dataverse-solution-atlas.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <LangVersion>latest</LangVersion>
@@ -31,6 +32,7 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup Condition="Exists('wwwroot')">

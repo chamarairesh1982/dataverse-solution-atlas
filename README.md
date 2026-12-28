@@ -1,8 +1,15 @@
 # Dataverse Solution Atlas
 
-**Citation-first Microsoft Dynamics 365 & Power Platform Solution Knowledge Graph, Blast-Radius Explorer, ALM Risk Auditor, and Read-Only MCP Server.**
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/ChamaraIresh.dataverse-solution-atlas-vscode?label=VS%20Code%20Marketplace&logo=visualstudiocode&color=0284c7)](https://marketplace.visualstudio.com/items?itemName=ChamaraIresh.dataverse-solution-atlas-vscode)
+[![NuGet XrmToolBox](https://img.shields.io/nuget/v/DataverseSolutionAtlas.XrmToolBox?label=XrmToolBox%20NuGet&logo=nuget&color=004880)](https://www.nuget.org/packages/DataverseSolutionAtlas.XrmToolBox)
+[![CI](https://github.com/chamarairesh1982/dataverse-solution-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/chamarairesh1982/dataverse-solution-atlas/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 
-- **Live Explorer (Firebase Hosting):** https://dataverse-solution-atlas.web.app/
+**Citation-first Microsoft Dynamics 365 & Power Platform Solution Knowledge Graph, Blast-Radius Explorer, 20-Rule ALM Risk Auditor, XrmToolBox & VS Code Extension, and Read-Only MCP Server.**
+
+- **Live Web Explorer (Firebase Hosting):** https://dataverse-solution-atlas.web.app/
+- **Visual Studio Code Extension:** https://marketplace.visualstudio.com/items?itemName=ChamaraIresh.dataverse-solution-atlas-vscode
+- **XrmToolBox Plugin (NuGet.org):** https://www.nuget.org/packages/DataverseSolutionAtlas.XrmToolBox
 - **Public Remote HTTP MCP (Cloudflare Workers):** `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp` ([Health Check](https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/healthz))
 - **Documentation Wiki & Usage Handbook:** [`docs/wiki/Home.md`](docs/wiki/Home.md) — Browser Guide, CLI & Live Connector, 19 Rules & Custom Policies, CI/CD (SARIF & Azure DevOps), MCP & AI Agents, and Microsoft CoE Benchmarks
 - **Repository:** https://github.com/chamarairesh1982/dataverse-solution-atlas
