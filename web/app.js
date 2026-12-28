@@ -579,7 +579,7 @@
 
     $('#probe-mcp').addEventListener('click', async () => {
       try {
-        const res = await fetch('/mcp', {
+        const res = await fetch('./mcp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -589,12 +589,52 @@
             params: { name: 'solution_overview', arguments: {} },
           }),
         });
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          $('#mcp-probe-out').textContent = [
+            'Static CDN Mode (Firebase Hosting / GitHub Pages):',
+            'This site is running as a pure static app without a live Node.js backend.',
+            '',
+            'To run the live Streamable HTTP MCP endpoint + explorer locally:',
+            '  git clone https://github.com/chamarairesh1982/dataverse-solution-atlas',
+            '  cd dataverse-solution-atlas',
+            '  node src/cli.mjs build && node src/cli.mjs serve --port 4180',
+            '',
+            'Or load your own locally generated atlas.json right here using "⬆ Load atlas.json" (100% client-side, nothing leaves your browser).',
+          ].join('\n');
+          return;
+        }
         const data = await res.json();
         const text = data?.result?.content?.[0]?.text || JSON.stringify(data, null, 2);
         $('#mcp-probe-out').textContent = JSON.stringify(JSON.parse(text), null, 2);
       } catch (err) {
         $('#mcp-probe-out').textContent = `MCP probe error: ${err.message}`;
       }
+    });
+
+    // Browser-local atlas.json loader (100% client-side privacy)
+    $('#load-atlas-btn').addEventListener('click', () => $('#load-atlas-file').click());
+    $('#load-atlas-file').addEventListener('change', async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges) || !parsed.solution) {
+          throw new Error('File does not look like a valid Dataverse Solution Atlas JSON.');
+        }
+        applyAtlas(parsed, `Local file: ${file.name} (browser-local, not uploaded)`);
+        $('#reset-sample-btn').hidden = false;
+      } catch (err) {
+        $('#sol-subtitle').textContent = `Load error: ${err.message}`;
+      } finally {
+        ev.target.value = '';
+      }
+    });
+
+    $('#reset-sample-btn').addEventListener('click', () => {
+      loadSampleAtlas();
+      $('#reset-sample-btn').hidden = true;
     });
 
     $$('.risk-filters .chip-btn').forEach((btn) => {
@@ -661,24 +701,36 @@
     });
   }
 
-  async function init() {
-    bindEvents();
-    const res = await fetch('/data/atlas.json');
-    if (!res.ok) throw new Error(`Failed to load /data/atlas.json (${res.status})`);
-    const atlas = await res.json();
+  function applyAtlas(atlas, sourceNote = null) {
     state.atlas = atlas;
     state.nodesById = new Map(atlas.nodes.map((n) => [n.id, n]));
+    state.selectedId = null;
+    state.blastMode = false;
+    $('#blast-mode').checked = false;
 
     $('#sol-title').textContent = atlas.solution.displayName || atlas.solution.uniqueName;
-    $('#sol-subtitle').textContent = `${atlas.solution.uniqueName} · v${atlas.solution.version} · ${atlas.solution.managed ? 'Managed' : 'Unmanaged'} · ${atlas.stats.nodeCount} nodes · ${atlas.stats.edgeCount} receipts`;
+    const baseSub = `${atlas.solution.uniqueName} · v${atlas.solution.version} · ${atlas.solution.managed ? 'Managed' : 'Unmanaged'} · ${atlas.stats.nodeCount} nodes · ${atlas.stats.edgeCount} receipts`;
+    $('#sol-subtitle').textContent = sourceNote ? `${baseSub} · ${sourceNote}` : baseSub;
 
     const alm = atlas.stats.riskSummary;
     const almEl = $('#alm-badge');
     almEl.textContent = `ALM ${alm.almReadinessScore}/100 · ${alm.grade}`;
-    almEl.classList.add(alm.almReadinessScore >= 85 ? 'sev-ok' : alm.almReadinessScore >= 60 ? 'sev-high' : 'sev-critical');
+    almEl.className = 'alm-pill ' + (alm.almReadinessScore >= 85 ? 'sev-ok' : alm.almReadinessScore >= 60 ? 'sev-high' : 'sev-critical');
     $('#risk-tab-count').textContent = String(alm.total);
 
     renderAll();
+  }
+
+  async function loadSampleAtlas() {
+    const res = await fetch('./data/atlas.json');
+    if (!res.ok) throw new Error(`Failed to load ./data/atlas.json (${res.status})`);
+    const atlas = await res.json();
+    applyAtlas(atlas);
+  }
+
+  async function init() {
+    bindEvents();
+    await loadSampleAtlas();
   }
 
   init().catch((err) => {

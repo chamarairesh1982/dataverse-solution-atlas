@@ -2,6 +2,10 @@
 
 **Citation-first Microsoft Dynamics 365 & Power Platform Solution Knowledge Graph, Blast-Radius Explorer, ALM Risk Auditor, and Read-Only MCP Server.**
 
+- **Live Explorer (Firebase Hosting):** https://dataverse-solution-atlas.web.app/
+- **Repository:** https://github.com/chamarairesh1982/dataverse-solution-atlas
+- **Browser-Local Privacy:** Open the hosted explorer to inspect the built-in `ContosoSalesGovernance` sample or click **⬆ Load atlas.json** to explore your own locally generated `atlas.json` 100% client-side (zero files uploaded to any server).
+
 Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse solution (`pac solution unpack` / SolutionPackager layout) into a deterministic, SHA-256-verified dependency graph where **every edge and every risk finding carries an exact `file:line` receipt**, visibly separating **declared metadata** (`Entity.xml`, `SdkMessageProcessingSteps/*.xml`, `Workflows/*.json`, `Roles/*.xml`, Environment Variables) from **static code references** (C# `IPlugin` source and JavaScript WebResources).
 
 ---
@@ -40,6 +44,10 @@ npm run serve
 
 # 4. Run full automated verification test suite
 npm test
+
+# 5. Build static bundle & deploy to Firebase Hosting
+node scripts/build-web.mjs
+npx -y firebase-tools@latest deploy --only hosting --project dataverse-solution-atlas
 ```
 
 ## Run on Your Own Unpacked Dynamics 365 Solution

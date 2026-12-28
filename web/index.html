@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dataverse Solution Atlas · Dependency Graph &amp; ALM Risk Auditor</title>
   <meta name="description" content="Citation-first Microsoft Dynamics 365 &amp; Dataverse Solution Knowledge Graph, Blast-Radius Impact Explorer, and ALM Risk Auditor.">
+  <meta property="og:title" content="Dataverse Solution Atlas · Dynamics 365 Dependency Graph &amp; ALM Auditor">
+  <meta property="og:description" content="Inspect Dynamics 365 &amp; Dataverse unpacked solutions with citation-pinned blast-radius analysis, 8 ALM/hardcoded-validation rules, and read-only MCP.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="./og-card.svg">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -30,6 +35,9 @@
         <button type="button" class="tab-btn" data-tab="risks" aria-selected="false">Risks <span id="risk-tab-count" class="count-chip">0</span></button>
         <button type="button" class="tab-btn" data-tab="export" aria-selected="false">Mermaid &amp; MCP</button>
       </div>
+      <button type="button" id="load-atlas-btn" class="icon-btn" title="Load a locally built atlas.json — 100% browser-local, nothing uploaded">⬆ Load atlas.json</button>
+      <input type="file" id="load-atlas-file" accept=".json,application/json" hidden>
+      <button type="button" id="reset-sample-btn" class="icon-btn" hidden title="Switch back to the built-in ContosoSalesGovernance sample">↺ Sample</button>
       <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Blueprint Dark / Engineering Paper Light">☀ Light</button>
     </div>
   </header>

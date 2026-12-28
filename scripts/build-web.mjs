@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+/**
+ * Builds the self-contained static Firebase Hosting / CDN bundle in `dist/`.
+ * Zero external dependencies.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeSolutionAtlas } from '../src/parser/build-graph.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const WEB_DIR = path.join(ROOT, 'web');
+const SAMPLE_DIR = path.join(ROOT, 'sample-solution');
+const DIST_DIR = path.join(ROOT, 'dist');
+const DIST_DATA = path.join(DIST_DIR, 'data');
+
+const SITE_URL = (process.env.ATLAS_SITE_URL || 'https://dataverse-solution-atlas.web.app').replace(/\/+$/, '');
+
+fs.rmSync(DIST_DIR, { recursive: true, force: true });
+fs.mkdirSync(DIST_DATA, { recursive: true });
+
+// 1. Copy web static assets
+for (const entry of fs.readdirSync(WEB_DIR, { withFileTypes: true })) {
+  if (entry.isFile()) {
+    fs.copyFileSync(path.join(WEB_DIR, entry.name), path.join(DIST_DIR, entry.name));
+  }
+}
+
+// 2. Build deterministic SHA-256 sample atlas into both data/ and dist/data/
+const { manifest } = writeSolutionAtlas(SAMPLE_DIR, path.join(ROOT, 'data'));
+fs.copyFileSync(path.join(ROOT, 'data', 'atlas.json'), path.join(DIST_DATA, 'atlas.json'));
+fs.copyFileSync(path.join(ROOT, 'data', 'manifest.json'), path.join(DIST_DATA, 'manifest.json'));
+
+// 3. Emit robots.txt and sitemap.xml
+fs.writeFileSync(
+  path.join(DIST_DIR, 'robots.txt'),
+  `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml\n`,
+  'utf8'
+);
+
+fs.writeFileSync(
+  path.join(DIST_DIR, 'sitemap.xml'),
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${SITE_URL}/</loc>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`,
+  'utf8'
+);
+
+console.log(`Built static hosting bundle in ${DIST_DIR}`);
+console.log(`  Atlas SHA-256 : ${manifest.atlas.sha256}`);
+console.log(`  Site URL      : ${SITE_URL}/`);
