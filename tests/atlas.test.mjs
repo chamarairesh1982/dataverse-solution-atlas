@@ -1235,3 +1235,181 @@ test('CLI build accepts raw .zip files directly (single and multi-ZIP portfolio)
   const atlasPortfolio = JSON.parse(fs.readFileSync(path.join(outPortfolio, 'atlas.json'), 'utf8'));
   assert.ok(atlasPortfolio.portfolio.collisionCount >= 1);
 });
+
+test('Phase 2: nested .msapp Power Fx/DataSources, child-flow & Display Name env-var edges, Rule #20 active layers, and .dll transparency', async () => {
+  const makeZip = (entries) => {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const [name, data] of entries) {
+      const nameBuf = Buffer.from(name, 'utf8');
+      const dataBuf = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
+      const local = Buffer.alloc(30 + nameBuf.length + dataBuf.length);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(0, 8);
+      local.writeUInt32LE(dataBuf.length, 18);
+      local.writeUInt32LE(dataBuf.length, 22);
+      local.writeUInt16LE(nameBuf.length, 26);
+      nameBuf.copy(local, 30);
+      dataBuf.copy(local, 30 + nameBuf.length);
+      locals.push(local);
+
+      const central = Buffer.alloc(46 + nameBuf.length);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt16LE(20, 4);
+      central.writeUInt16LE(20, 6);
+      central.writeUInt16LE(0, 10);
+      central.writeUInt32LE(dataBuf.length, 20);
+      central.writeUInt32LE(dataBuf.length, 24);
+      central.writeUInt16LE(nameBuf.length, 28);
+      central.writeUInt32LE(offset, 42);
+      nameBuf.copy(central, 46);
+      centrals.push(central);
+      offset += local.length;
+    }
+    const cdBuf = Buffer.concat(centrals);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10);
+    eocd.writeUInt32LE(cdBuf.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, cdBuf, eocd]);
+  };
+
+  const childGuid = 'c31d2018-ab8d-ec11-b400-000d3a5d3a92';
+  const innerMsapp = makeZip([
+    [
+      'References\\DataSources.json',
+      JSON.stringify({
+        DataSources: [
+          { Type: 'NativeCDSDataSourceInfo', Name: 'Deals', LogicalName: 'contoso_deal' },
+          { Type: 'ServiceInfo', Name: 'ChildFlowTrigger', WorkflowEntityId: childGuid },
+          { Type: 'ServiceInfo', Name: 'Office365Outlook' },
+        ],
+      }),
+    ],
+    [
+      'Src\\MainScreen.fx.yaml',
+      'MainScreen As screen:\n  lblDiscount:\n    Text: =First(Deals).contoso_discount\n',
+    ],
+  ]);
+
+  const outerZip = makeZip([
+    [
+      'solution.xml',
+      '<ImportExportXml><SolutionManifest><UniqueName>Phase2Sol</UniqueName><Version>1.3.0.0</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+    ],
+    [
+      'customizations.xml',
+      `<ImportExportXml>
+        <Entities><Entity><Name LocalizedName="Deal">contoso_deal</Name><EntityInfo><entity Name="contoso_deal"><attributes><attribute PhysicalName="contoso_discount"><Type>decimal</Type></attribute></attributes></entity></EntityInfo></Entity></Entities>
+        <CanvasApps><CanvasApp><Name>contoso_dealapp_12345</Name><DisplayName>Deal Portal App</DisplayName></CanvasApp></CanvasApps>
+      </ImportExportXml>`,
+    ],
+    ['CanvasApps/contoso_dealapp_12345_DocumentUri.msapp', innerMsapp],
+    [
+      'environmentvariabledefinitions/contoso_AdminEmail/environmentvariabledefinition.xml',
+      '<environmentvariabledefinition schemaname="contoso_AdminEmail"><displayname default="Admin Email" /></environmentvariabledefinition>',
+    ],
+    [
+      `Workflows/ParentFlow-11111111-1111-1111-1111-111111111111.json`,
+      JSON.stringify({
+        properties: {
+          displayName: 'Parent Flow',
+          definition: {
+            triggers: {},
+            actions: {
+              Call_Child: {
+                type: 'Workflow',
+                inputs: {
+                  host: { workflowReferenceName: childGuid },
+                  body: { email: "@parameters('Admin Email (contoso_AdminEmail)')" },
+                },
+              },
+            },
+          },
+        },
+      }),
+    ],
+    [
+      `Workflows/ChildFlow-${childGuid.toUpperCase()}.json`,
+      JSON.stringify({ properties: { displayName: 'Child Flow', definition: { triggers: {}, actions: {} } } }),
+    ],
+    ['PluginAssemblies/Contoso.Compiled.dll', Buffer.from('MZ\x90\x00')],
+    [
+      'Other/ActiveLayers.json',
+      JSON.stringify({
+        value: [
+          {
+            msdyn_name: 'contoso_deal',
+            msdyn_solutioncomponentname: 'Entity',
+            msdyn_componentid: '99999999-9999-9999-9999-999999999999',
+          },
+        ],
+      }),
+    ],
+  ]);
+
+  const files = await extractZipTextFiles(outerZip);
+  const atlas = buildSolutionAtlasFromFiles(files, 'Phase2Sol');
+
+  // 1. Nested .msapp Canvas App -> Table, Field (Power Fx), and Flow edges
+  assert.ok(
+    atlas.edges.some((e) => e.from === 'canvas_app:contoso_dealapp_12345' && e.to === 'table:contoso_deal' && e.relation === 'uses_table'),
+    'Expected Canvas App -> Table edge from nested .msapp DataSources.json'
+  );
+  assert.ok(
+    atlas.edges.some((e) => e.from === 'canvas_app:contoso_dealapp_12345' && e.to === 'field:contoso_deal.contoso_discount' && e.relation === 'uses_field'),
+    'Expected Canvas App -> Field edge from nested .msapp Power Fx YAML'
+  );
+  assert.ok(
+    atlas.edges.some((e) => e.from === 'canvas_app:contoso_dealapp_12345' && e.relation === 'invokes_flow'),
+    'Expected Canvas App -> Flow edge from nested .msapp WorkflowEntityId'
+  );
+
+  // 2. Cloud Flow Display Name (schema_name) Env Var + Child Flow edges
+  assert.ok(
+    atlas.edges.some((e) => e.relation === 'uses_env_var' && e.to.toLowerCase() === 'env_var:contoso_adminemail'),
+    'Expected Cloud Flow -> Env Var edge from Display Name (schema_name) parameter'
+  );
+  assert.ok(
+    atlas.edges.some((e) => e.relation === 'invokes_child_flow'),
+    'Expected Parent Flow -> Child Flow edge from workflowReferenceName'
+  );
+
+  // 3. Rule #20 UNMANAGED_ACTIVE_LAYER_OVERRIDE + Fix Recipe
+  const activeFinding = atlas.risks.find((r) => r.ruleId === 'UNMANAGED_ACTIVE_LAYER_OVERRIDE');
+  assert.ok(activeFinding, 'Expected Rule #20 UNMANAGED_ACTIVE_LAYER_OVERRIDE to fire');
+  assert.equal(activeFinding.severity, 'critical');
+  const activeRecipe = buildFixRecipe(activeFinding, atlas);
+  assert.ok(activeRecipe.after.includes('RemoveActiveCustomizations'));
+
+  // 4. Compiled .dll scope transparency
+  assert.equal(atlas.stats.compiledAssemblyCount, 1);
+  assert.deepEqual(atlas.stats.compiledAssemblies, ['PluginAssemblies/Contoso.Compiled.dll']);
+
+  // 5. Live Dataverse Web API v9.2 msdyn_componentlayers active layer detection
+  const liveAtlas = await fetchLiveDataverseSolution({
+    envUrl: 'https://contosoprod.crm4.dynamics.com',
+    solutionName: 'ManagedLiveSol',
+    token: 'fake-token',
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => {
+        if (url.includes('solutions?')) {
+          return { value: [{ uniquename: 'ManagedLiveSol', friendlyname: 'Managed Live', version: '2.0.0.0', ismanaged: true, publisherid: { uniquename: 'contoso', customizationprefix: 'contoso' } }] };
+        }
+        if (url.includes('msdyn_componentlayers')) {
+          return { value: [{ msdyn_name: 'contoso_deal', msdyn_solutioncomponentname: 'Entity', msdyn_componentid: '88888888-8888-8888-8888-888888888888' }] };
+        }
+        return { value: [] };
+      },
+    }),
+  });
+  assert.ok(
+    liveAtlas.risks.some((r) => r.ruleId === 'UNMANAGED_ACTIVE_LAYER_OVERRIDE'),
+    'Expected fetchLiveDataverseSolution to flag msdyn_componentlayers Active overrides on Managed solutions'
+  );
+});

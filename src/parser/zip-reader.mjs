@@ -4,7 +4,58 @@
  * Parses Power Platform Solution `.zip` archives 100% client-side in memory.
  */
 
-const TEXT_EXTS = new Set(['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html']);
+const TEXT_EXTS = new Set(['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html', '.yaml', '.yml']);
+
+const MSAPP_INNER_KEEP_RE = /(?:^|[\\/])(?:references[\\/]datasources\.json|properties\.json|src[\\/][^\\/]+\.fx\.yaml)$/i;
+
+async function extractMsappInnerFiles(msappBytes, parentZipPath, result, decoder) {
+  try {
+    const view = new DataView(msappBytes.buffer, msappBytes.byteOffset, msappBytes.byteLength);
+    let eocdOffset = -1;
+    const minOffset = Math.max(0, msappBytes.length - 65557);
+    for (let i = msappBytes.length - 22; i >= minOffset; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset < 0) return;
+
+    const totalEntries = view.getUint16(eocdOffset + 10, true);
+    const cdOffset = view.getUint32(eocdOffset + 16, true);
+    let pos = cdOffset;
+
+    for (let i = 0; i < totalEntries; i++) {
+      if (pos + 46 > msappBytes.length || view.getUint32(pos, true) !== 0x02014b50) break;
+      const method = view.getUint16(pos + 10, true);
+      const compressedSize = view.getUint32(pos + 20, true);
+      const nameLen = view.getUint16(pos + 28, true);
+      const extraLen = view.getUint16(pos + 30, true);
+      const commentLen = view.getUint16(pos + 32, true);
+      const localHeaderOffset = view.getUint32(pos + 42, true);
+
+      const innerRaw = decoder.decode(msappBytes.subarray(pos + 46, pos + 46 + nameLen));
+      pos += 46 + nameLen + extraLen + commentLen;
+      if (!MSAPP_INNER_KEEP_RE.test(innerRaw)) continue;
+
+      if (localHeaderOffset + 30 > msappBytes.length || view.getUint32(localHeaderOffset, true) !== 0x04034b50) continue;
+      const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+      const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+      const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+      const slice = msappBytes.subarray(dataStart, dataStart + compressedSize);
+
+      let unpacked;
+      if (method === 0) unpacked = slice;
+      else if (method === 8) unpacked = await inflateRaw(slice);
+      else continue;
+
+      const cleanInner = innerRaw.replace(/\\/g, '/').replace(/^\/+/, '');
+      result.set(`${parentZipPath}!${cleanInner}`, decoder.decode(unpacked));
+    }
+  } catch {
+    // Tolerate malformed or encrypted inner .msapp gracefully
+  }
+}
 
 async function inflateRaw(bytes) {
   const ds = new DecompressionStream('deflate-raw');
@@ -68,7 +119,7 @@ export async function extractZipTextFiles(arrayBuffer) {
     const dotIdx = rawName.lastIndexOf('.');
     const ext = dotIdx >= 0 ? rawName.slice(dotIdx).toLowerCase() : '';
 
-    if (!TEXT_EXTS.has(ext)) {
+    if (!TEXT_EXTS.has(ext) && ext !== '.msapp') {
       result.set(rawName, '');
       continue;
     }
@@ -87,7 +138,13 @@ export async function extractZipTextFiles(arrayBuffer) {
     } else {
       continue;
     }
-    result.set(rawName, decoder.decode(unpacked));
+
+    if (ext === '.msapp') {
+      result.set(rawName, '');
+      await extractMsappInnerFiles(unpacked, rawName, result, decoder);
+    } else {
+      result.set(rawName, decoder.decode(unpacked));
+    }
   }
 
   return result;

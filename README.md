@@ -12,7 +12,7 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 
 ---
 
-## What It Detects & Maps (v1.2.0)
+## What It Detects & Maps (v1.3.0)
 
 - **18 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges & `Formulas/*.xaml` calculated formula annotations), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules (including Microsoft `ClientActivities` XAML), Model-Driven App Modules, Canvas Apps, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
 - **Direct `.zip` & Unpacked Folder Support (Browser + CLI + GitHub Action):** Drop raw `make.powerapps.com` `.zip` exports (single or multi-solution portfolio) 100% browser-locally, run `node src/cli.mjs build --source ./MySolution.zip` directly with zero `pac solution unpack`, OR pull live read-only org metadata via `node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName>`.
@@ -20,7 +20,8 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 - **Multi-Solution Portfolio & Layer-Conflict Mapping:** Drop **multiple `.zip` solutions** in the browser (or pass `--source solA,solB` in CLI) to merge solutions and catch `CROSS_SOLUTION_LAYER_COLLISION` overlaps (Rule #19) before managed-layer conflicts break Test/Production.
 - **Before/After Code Fix Recipes + 1-Click AI Refactor Prompts:** Every finding includes tailored Before/After code patches and a grounded AI Refactor Prompt (accessible in the browser **Risks** tab, via `node src/cli.mjs fix`, and via **MCP tool #9 `get_fix_recipe`**).
 - **SARIF 2.1.0 Native GitHub Code Scanning + CAB Exports:** Export **SARIF 2.1.0** (`--format sarif` / `upload-sarif: 'true'` in [`action.yml`](action.yml)) for native inline PR annotations in GitHub, alongside Markdown CAB checklists, CSV ledgers, Printable A4 sheets, and [`templates/azure-pipelines-alm-gate.yml`](templates/azure-pipelines-alm-gate.yml).
-- **19 Citation-Pinned Dynamics 365 & Power Platform ALM / Security Rules:**
+- **Nested Canvas App `.msapp` + Child-Flow & Env-Var Tracing (v1.3.0):** Recursively unpacks embedded `CanvasApps/*.msapp` bundles (100% browser-local & CLI) to map **Canvas App → Dataverse Table**, **Canvas App → Cloud Flow**, and **Power Fx column** edges, plus Cloud Flow `workflowReferenceName` child-flow calls and `Display Name (schema_name)` Environment Variable references — unlocking **+607 real edges** on Microsoft CoE Core (`214` Canvas→Table, `42` Canvas→Flow, `269` Flow→EnvVar, `82` Child-Flow).
+- **20 Citation-Pinned Dynamics 365 & Power Platform ALM / Security Rules:**
   1. `UNFILTERED_UPDATE_PLUGIN` *(Critical)* — `Update` plugin step with empty/missing `FilteringAttributes`
   2. `SYNC_HTTP_IN_PLUGIN` *(Critical)* — `HttpClient` / `WebClient` inside a synchronous plugin
   3. `HARDCODED_ENVIRONMENT_URL` *(Critical)* — Hardcoded `.crm*.dynamics.com` URL in C#, JS, Power Automate Flow, or Service Endpoint Webhook
@@ -40,6 +41,7 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
   17. `MISSING_PUBLISHER_PREFIX` *(Medium)* — Custom table, column, Connection Reference, or Environment Variable doesn't match the Solution publisher prefix (e.g., leftover `new_`)
   18. `BUSINESS_RULE_JS_CONFLICT` *(Medium)* — Business Rule and client JS WebResource both target the same column
   19. `CROSS_SOLUTION_LAYER_COLLISION` *(High / Medium)* — Two or more solutions modify the same Dataverse component across managed/unmanaged layers
+  20. `UNMANAGED_ACTIVE_LAYER_OVERRIDE` *(Critical)* — Unmanaged `Active` customization layer (`msdyn_componentlayer`) overrides a Managed component in Test/Prod, silently masking future managed upgrades
 - **Zero-Dependency Read-Only MCP (9 Tools):** Local stdio (`src/mcp-server.mjs`), local Streamable HTTP (`src/mcp-http.mjs`), Cloudflare Worker remote HTTP (`worker/mcp-worker.mjs`), and reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
 
 ---
@@ -53,7 +55,7 @@ Read the complete 6-part handbook in **[`docs/wiki/Home.md`](docs/wiki/Home.md)*
 3. **[19 Built-In Rules & Custom Team Policies](docs/wiki/Rules-and-Custom-Policies.md)** — Full rule catalog + `dataverse-atlas.config.json` custom regex rules, overrides, and expiring CAB waivers.
 4. **[CI/CD: GitHub Actions (SARIF 2.1.0) & Azure DevOps](docs/wiki/CI-CD-GitHub-Actions-and-Azure-DevOps.md)** — Inline PR Code Scanning annotations, PR diff comments, and Azure DevOps pipeline template.
 5. **[MCP & AI Coding Agents Guide](docs/wiki/MCP-and-AI-Agents-Guide.md)** — All 9 read-only MCP tools for Claude Code, Codex, Antigravity, and Cursor.
-6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **21/21 automated test suites** (all 19 rules positive + negative + Fix Recipes + direct `.zip` CLI verified) + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
+6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **22/22 automated test suites** (all 20 rules, nested `.msapp` Power Fx, child flows, active layers, direct `.zip` CLI) + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
 
 | Official Microsoft CoE Solution (`CoEStarterKit-February2026`) | Packaging | Size | Parse Time | Nodes | Edges | Risks / SARIF |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -62,7 +64,7 @@ Read the complete 6-part handbook in **[`docs/wiki/Home.md`](docs/wiki/Home.md)*
 | `CenterofExcellencePipelineAccelerator_1.0.20231109.1.zip` *(+ `_managed.zip`)* | Unmanaged & Managed | — | **59–61 ms** | 247 | 297 | 6 *(1:1 parity)* |
 | `CenterofExcellenceInnovationBacklog_3.1_managed.zip` | Managed | 1.56 MB | **87–126 ms** | 455 | 535 | 18 |
 | `CenterofExcellenceNurtureComponents_3.20.3_managed.zip` | Managed | 2.78 MB | **161 ms** | 401 | 501 | 25 |
-| `CenterofExcellenceCoreComponents_4.50.9_managed.zip` | Managed | **28.9 MB** | **1,260 ms** | **1,914** | **2,633** | **113** |
+| `CenterofExcellenceCoreComponents_4.50.9_managed.zip` | Managed | **28.9 MB** | **1.26–6.08 s** *(incl. 69 `.msapp`)* | **1,924** | **3,240** *(+607 Phase 2 edges)* | **113** |
 | **3-Solution CoE Portfolio Merge** *(Core + Nurture + InnovationBacklog)* | Managed Portfolio | 33.2 MB | **13 ms** *(merge)* | **2,744** | **3,669** | **26 layer collisions** |
 
 ---

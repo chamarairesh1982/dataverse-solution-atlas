@@ -20,7 +20,7 @@ function walkFiles(rootDir, currentDir = rootDir, out = new Map()) {
       const fullPath = path.join(currentDir, entry.name);
       const relPath = normalizeRelPath(path.relative(rootDir, fullPath));
       const ext = path.extname(entry.name).toLowerCase();
-      if (['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html'].includes(ext)) {
+      if (['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html', '.yaml', '.yml'].includes(ext)) {
         out.set(relPath, fs.readFileSync(fullPath, 'utf8'));
       } else {
         out.set(relPath, '');

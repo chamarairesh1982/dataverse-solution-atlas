@@ -1,6 +1,6 @@
 # Testing Matrix & Official Microsoft CoE Benchmarks
 
-**Dataverse Solution Atlas (`v1.2.0`)** is verified against both **7 real, official Microsoft Power Platform Managed & Unmanaged `.zip` solutions** (from [`microsoft/coe-starter-kit`](https://github.com/microsoft/coe-starter-kit), `CoEStarterKit-February2026` release — up to **28.9 MB** and **1,914 components**, also verified live in Chrome at https://dataverse-solution-atlas.web.app/) and a **21-suite zero-dependency automated test matrix** (`tests/atlas.test.mjs`) covering positive triggers, clean-file precision, direct `.zip` CLI builds, and Fix Recipes across all 19 rules.
+**Dataverse Solution Atlas (`v1.3.0`)** is verified against both **7 real, official Microsoft Power Platform Managed & Unmanaged `.zip` solutions** (from [`microsoft/coe-starter-kit`](https://github.com/microsoft/coe-starter-kit), `CoEStarterKit-February2026` release — up to **28.9 MB**, **1,924 components**, and **3,240 citation-pinned edges** including recursive `.msapp` Canvas App parsing) and a **22-suite zero-dependency automated test matrix** (`tests/atlas.test.mjs`) covering all 20 rules, nested `.msapp` Power Fx, child flows, active layers, direct `.zip` CLI builds, and Fix Recipes.
 
 [← Back to Wiki Home](Home.md)
 
@@ -19,6 +19,16 @@ Every `.zip` below was downloaded unmodified from Microsoft's official `microsof
 | 5 | `CenterofExcellenceInnovationBacklog_3.1_managed.zip` | Managed | 1.56 MB | 34 | **87–126 ms** *(25 ms unzip)* | 455 | 535 | 18 / 18 | 15 Tables, 426 Fields (24 `Formulas/*.xaml` annotated cleanly on columns — zero false Business Rules), 2 Canvas Apps, 2 Cloud Flows, 8 Connection Refs, 1 Env Var, 1 Security Role (`18× SECURITY_ROLE_GLOBAL_DELETE`) |
 | 6 | `CenterofExcellenceNurtureComponents_3.20.3_managed.zip` | Managed | 2.78 MB | 55 | **161 ms** *(37 ms unzip)* | 401 | 501 | 25 / 25 | 15 Tables, 350 Fields, 9 Canvas Apps, 8 Cloud Flows, 5 Connection Refs, 7 Env Vars, 2 AppModules, 1 Business Rule, 1 Ribbon Command, 3 Security Roles (`6× FLOW_UNMANAGED_CONNECTION_REF`, `15× SECURITY_ROLE_GLOBAL_DELETE`, `4× MISSING_PUBLISHER_PREFIX`) |
 | 7 | `CenterofExcellenceCoreComponents_4.50.9_managed.zip` | Managed | **28.9 MB** *(28,296 KB)* | **534** | **1,260 ms** *(230 ms unzip)* | **1,914** | **2,633** | **113 / 113** | 46 Tables, 1,586 Fields, 114 Cloud Flows, 69 Canvas Apps, 59 Env Vars, 21 Connection Refs, 9 AppModules, 5 Business Rules, 1 BPF, 1 Ribbon Command, 3 Security Roles (`1× HARDCODED_ENVIRONMENT_URL`, `58× MISSING_PUBLISHER_PREFIX`, `54× SECURITY_ROLE_GLOBAL_DELETE`); `31,549` B Markdown CAB report |
+
+### Deep Graph Enrichment (`v1.3.0` Nested `.msapp` + Child-Flow & Env-Var Tracing)
+
+Recursively inflating embedded Microsoft `CanvasApps/*.msapp` archives and tracing Power Automate `workflowReferenceName` + `Display Name (schema_name)` expressions unlocked **+664 real dependency edges** across the three largest Microsoft CoE Managed solutions:
+
+| Official Microsoft CoE Solution | Canvas App → Table | Canvas App → Flow | Flow → Env Var | Parent → Child Flow | Total Edges (`v1.3.0`) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `CenterofExcellenceInnovationBacklog_3.1_managed.zip` | **30** | 0 | 0 | 0 | **565** |
+| `CenterofExcellenceNurtureComponents_3.20.3_managed.zip` | **24** | 0 | **2** | **1** | **528** |
+| `CenterofExcellenceCoreComponents_4.50.9_managed.zip` | **214** | **42** | **269** | **82** | **3,240** |
 
 ### Multi-Solution Microsoft CoE Portfolio Stress Test (`mergeAtlases`)
 
@@ -39,7 +49,7 @@ Testing against real Microsoft solutions surfaced and permanently resolved four 
 
 ---
 
-## 2. Automated Test Suite Matrix (21/21 Suites Passing)
+## 2. Automated Test Suite Matrix (22/22 Suites Passing)
 
 Run the full automated test suite locally in under 2 seconds with zero setup:
 
@@ -70,6 +80,7 @@ node --test tests/atlas.test.mjs
 | 19 | All 19 Built-In Rules Positive & Negative Trigger Matrix | Triggers every single one of Rules #1–#19 on synthetic violations with exact `file:line` receipts AND verifies **0 false positives** (`100/100` ALM score) on a clean counterpart solution. |
 | 20 | Managed/Unmanaged Transitions & Full Report Roundtrip | Verifies `unmanaged_to_managed`, `managed_to_unmanaged_warning`, and `unchanged` transitions alongside OASIS SARIF 2.1.0, CSV, and Markdown CAB report roundtrips. |
 | 21 | Direct `.zip` CLI Single & Multi-Solution Portfolio Build | Spawns `node src/cli.mjs build --source ./SolA.zip` and `--source ./SolA.zip,./SolB.zip` directly without `pac solution unpack`, verifying single-ZIP build and cross-solution layer collision detection. |
+| 22 | Phase 2 Deep Parsing: `.msapp` Power Fx/DataSources, Child Flows, Rule #20 Active Layers & `.dll` Transparency | Verifies nested `.msapp` Canvas App → Table/Field/Flow edges, `Display Name (schema_name)` Env Vars, `workflowReferenceName` child flows, Rule #20 `UNMANAGED_ACTIVE_LAYER_OVERRIDE` (static + live `msdyn_componentlayers`), Fix Recipe, and compiled `.dll` scope disclosure. |
 
 ---
 

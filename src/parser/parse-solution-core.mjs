@@ -78,7 +78,7 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     const relPath = normalizeRelPath(rawPath);
     const ext = getExt(relPath);
     files.push({ relPath, ext });
-    if (['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html'].includes(ext)) {
+    if (['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html', '.yaml', '.yml'].includes(ext)) {
       fileContents.set(relPath, stripBom(content));
     }
   }
@@ -339,6 +339,7 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
 
   // 3. Parse Environment Variables
   const envVarFiles = files.filter((f) => /environmentvariabledefinition\.xml$/i.test(f.relPath));
+  const envVarByLower = new Map();
   for (const evf of envVarFiles) {
     const xml = fileContents.get(evf.relPath);
     rawSources.push({ relPath: evf.relPath, kind: 'env_var', content: xml });
@@ -349,6 +350,7 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     const displayName = (dispTag && extractAttr(dispTag.attrs, 'default')) || schemaName;
     const receipt = makeReceipt(evf.relPath, xml, rootOpen ? rootOpen.index : 0, 'declared');
     const evId = `env_var:${schemaName}`;
+    envVarByLower.set(schemaName.toLowerCase(), evId);
 
     addNode({
       id: evId,
@@ -645,6 +647,7 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
 
   // 7. Parse Power Automate Cloud Flows
   const flowFiles = files.filter((f) => /workflows\/.*\.json$/i.test(f.relPath));
+  const pendingChildFlows = [];
   for (const ff of flowFiles) {
     const raw = fileContents.get(ff.relPath);
     rawSources.push({ relPath: ff.relPath, kind: 'cloud_flow', content: raw });
@@ -746,13 +749,29 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
       }
     }
 
-    const envRefRe = /parameters\(\s*'([A-Za-z0-9_]+)'\s*\)/g;
+    const envRefRe = /parameters\(\s*'([^']+)'\s*\)/g;
     let em;
     while ((em = envRefRe.exec(raw)) !== null) {
-      const evId = `env_var:${em[1]}`;
-      if (nodes.has(evId)) {
+      const rawParam = em[1].trim();
+      if (!rawParam || rawParam.startsWith('$')) continue;
+      // Match both direct parameters('contoso_MyVar') and Power Automate Display Name (schema_name) format
+      const parenMatch = /\(([A-Za-z0-9_]+)\)\s*$/.exec(rawParam);
+      const schemaCandidate = (parenMatch ? parenMatch[1] : rawParam).toLowerCase();
+      const evId = envVarByLower.get(schemaCandidate);
+      if (evId && nodes.has(evId)) {
         addEdge(flowId, evId, 'uses_env_var', makeReceipt(ff.relPath, raw, em.index, 'declared'), 'uses env var');
       }
+    }
+
+    // Track Child-Flow invocations via workflowReferenceName (resolved in second pass once all flows are indexed)
+    const childFlowRe = /"workflowReferenceName"\s*:\s*"([0-9a-f-]{36})"/gi;
+    let cfm;
+    while ((cfm = childFlowRe.exec(raw)) !== null) {
+      pendingChildFlows.push({
+        fromFlowId: flowId,
+        targetGuid: cfm[1].toLowerCase(),
+        receipt: makeReceipt(ff.relPath, raw, cfm.index, 'declared'),
+      });
     }
 
     // Connection Reference bindings in Cloud Flow
@@ -1210,7 +1229,8 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     }
   }
 
-  // 13b. Parse Canvas Apps (<CanvasApp> in customizations.xml or CanvasApps/*.msapp)
+  // 13b. Parse Canvas Apps (<CanvasApp> in customizations.xml + nested .msapp DataSources/Power Fx)
+  const canvasByUnique = new Map();
   const canvasSources = files.filter((f) => /(^|\/)customizations\.xml$/i.test(f.relPath));
   for (const cf of canvasSources) {
     const xml = fileContents.get(cf.relPath);
@@ -1222,6 +1242,7 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
       if (!uniqueName) continue;
       const caId = `canvas_app:${slugify(uniqueName)}`;
       const rec = makeReceipt(cf.relPath, xml, cb.index, 'declared');
+      canvasByUnique.set(uniqueName.toLowerCase(), caId);
       addNode({
         id: caId,
         urn: `dataverse:canvas_app/${slugify(uniqueName)}`,
@@ -1229,11 +1250,157 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
         name: uniqueName,
         displayName: `${(dispTag && dispTag.text) || uniqueName} (Canvas)`,
         layer: 'client_ui',
-        metadata: { uniqueName, file: cf.relPath },
+        metadata: { uniqueName, file: cf.relPath, connectors: [], dataSources: [] },
         receipts: [rec],
       });
     }
   }
+
+  // Index Cloud Flows by trailing Dataverse Workflow GUID for Child-Flow & Canvas-App flow edges
+  const flowIdByGuid = new Map();
+  for (const n of nodes.values()) {
+    if (n.type !== 'cloud_flow') continue;
+    const gm = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.json)?$/i.exec(n.metadata?.file || n.name || '');
+    if (gm) flowIdByGuid.set(gm[1].toLowerCase(), n.id);
+  }
+  for (const cfCall of pendingChildFlows) {
+    const targetId = flowIdByGuid.get(cfCall.targetGuid);
+    if (targetId && targetId !== cfCall.fromFlowId) {
+      addEdge(cfCall.fromFlowId, targetId, 'invokes_child_flow', cfCall.receipt, 'child flow');
+    }
+  }
+
+  // 13c. Parse nested .msapp!References/DataSources.json & .msapp!Src/*.fx.yaml
+  const msappDsFiles = files.filter((f) => /\.msapp!references\/datasources\.json$/i.test(f.relPath));
+  for (const dsf of msappDsFiles) {
+    const raw = fileContents.get(dsf.relPath);
+    if (!raw) continue;
+    const parentAppPath = dsf.relPath.split('!')[0];
+    const baseMsapp = getBaseName(parentAppPath, '.msapp').replace(/_DocumentUri$/i, '');
+    let caId = canvasByUnique.get(baseMsapp.toLowerCase());
+    if (!caId) {
+      // Match CanvasApp uniqueName prefix if DocumentUri has suffix
+      for (const [uname, id] of canvasByUnique.entries()) {
+        if (baseMsapp.toLowerCase().startsWith(uname) || uname.startsWith(baseMsapp.toLowerCase())) {
+          caId = id;
+          break;
+        }
+      }
+    }
+    if (!caId) {
+      caId = `canvas_app:${slugify(baseMsapp)}`;
+      addNode({
+        id: caId,
+        urn: `dataverse:canvas_app/${slugify(baseMsapp)}`,
+        type: 'canvas_app',
+        name: baseMsapp,
+        displayName: `${baseMsapp} (Canvas)`,
+        layer: 'client_ui',
+        metadata: { uniqueName: baseMsapp, file: parentAppPath, connectors: [], dataSources: [] },
+        receipts: [makeReceipt(dsf.relPath, raw, 0, 'declared')],
+      });
+      canvasByUnique.set(baseMsapp.toLowerCase(), caId);
+    }
+
+    const caNode = nodes.get(caId);
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed?.DataSources) ? parsed.DataSources : [];
+      const seenTables = new Set();
+      const connectors = new Set(caNode?.metadata?.connectors || []);
+      const dataSources = new Set(caNode?.metadata?.dataSources || []);
+
+      for (const ds of list) {
+        if (ds?.Type === 'NativeCDSDataSourceInfo' && ds.LogicalName) {
+          const tbl = String(ds.LogicalName).toLowerCase();
+          dataSources.add(tbl);
+          if (knownTables.has(tbl) && !seenTables.has(tbl)) {
+            seenTables.add(tbl);
+            const idx = Math.max(0, raw.indexOf(`"${ds.LogicalName}"`));
+            addEdge(caId, `table:${tbl}`, 'uses_table', makeReceipt(dsf.relPath, raw, idx, 'declared'), 'Canvas App DataSource');
+          }
+        } else if (ds?.Type === 'ServiceInfo') {
+          if (ds.Name) connectors.add(ds.Name);
+          if (ds.WorkflowEntityId) {
+            const wfId = flowIdByGuid.get(String(ds.WorkflowEntityId).toLowerCase());
+            if (wfId) {
+              const idx = Math.max(0, raw.indexOf(ds.WorkflowEntityId));
+              addEdge(caId, wfId, 'invokes_flow', makeReceipt(dsf.relPath, raw, idx, 'declared'), 'Canvas App Flow');
+            }
+          }
+        }
+      }
+      if (caNode) {
+        caNode.metadata.connectors = [...connectors].sort();
+        caNode.metadata.dataSources = [...dataSources].sort();
+      }
+    } catch {
+      // Ignore malformed inner DataSources.json
+    }
+  }
+
+  // 13d. Parse nested .msapp!Src/*.fx.yaml Power Fx formulas for column references
+  const fxFiles = files.filter((f) => /\.msapp!src\/[^/]+\.fx\.yaml$/i.test(f.relPath));
+  for (const fxf of fxFiles) {
+    const fx = fileContents.get(fxf.relPath);
+    if (!fx) continue;
+    const parentAppPath = fxf.relPath.split('!')[0];
+    const baseMsapp = getBaseName(parentAppPath, '.msapp').replace(/_DocumentUri$/i, '');
+    const caId = canvasByUnique.get(baseMsapp.toLowerCase());
+    if (!caId) continue;
+    const caNode = nodes.get(caId);
+    const appTables = caNode?.metadata?.dataSources || [];
+    for (const tbl of appTables) {
+      const fields = knownFieldsByTable.get(tbl);
+      if (!fields) continue;
+      for (const col of fields) {
+        if (col.length < 4) continue;
+        const re = new RegExp(`\\b${col.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\b`, 'i');
+        const m = re.exec(fx);
+        if (m) {
+          addEdge(caId, `field:${tbl}.${col}`, 'uses_field', makeReceipt(fxf.relPath, fx, m.index, 'static_ref'), 'Power Fx formula');
+        }
+      }
+    }
+  }
+
+  // 16. Parse Active Unmanaged Layer Overrides (Other/ActiveLayers.json from fetch-live or XrmToolBox)
+  const activeLayerOverrides = [];
+  const activeLayerFile = files.find((f) => /(^|\/)activelayers\.json$/i.test(f.relPath));
+  if (activeLayerFile) {
+    const raw = fileContents.get(activeLayerFile.relPath);
+    try {
+      const parsed = JSON.parse(raw);
+      const items = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.value) ? parsed.value : [];
+      for (const item of items) {
+        const compName = String(item.msdyn_name || item.componentName || item.name || '').trim();
+        const compType = String(item.msdyn_solutioncomponentname || item.componentType || 'Component').trim();
+        const compId = String(item.msdyn_componentid || item.componentId || '').trim();
+        if (!compName) continue;
+        const idx = Math.max(0, raw.indexOf(compName));
+        const matchedNode = [...nodes.values()].find(
+          (n) =>
+            n.name.toLowerCase() === compName.toLowerCase() ||
+            n.id.toLowerCase().endsWith(`:${compName.toLowerCase()}`)
+        );
+        activeLayerOverrides.push({
+          componentId: matchedNode ? matchedNode.id : `active_layer:${slugify(compName)}`,
+          componentName: compName,
+          componentType: compType,
+          dataverseComponentId: compId || null,
+          receipt: makeReceipt(activeLayerFile.relPath, raw, idx, 'declared'),
+        });
+      }
+    } catch {
+      // Ignore malformed ActiveLayers.json
+    }
+  }
+
+  // 17. Track compiled Plugin Assemblies (*.dll) for transparent static scope disclosure
+  const compiledAssemblies = files
+    .filter((f) => f.ext === '.dll')
+    .map((f) => f.relPath)
+    .sort();
 
   // 14. Parse Power Pages Web Templates (*.liquid / WebTemplates/*.html)
   const portalFiles = files.filter(
@@ -1310,6 +1477,8 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     prefixMismatches,
     businessRuleConflicts,
     missingConnectionRefs,
+    activeLayerOverrides,
+    compiledAssemblies,
     rawSources,
     fileCount: files.length,
   };

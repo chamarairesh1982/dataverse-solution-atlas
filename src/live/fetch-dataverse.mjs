@@ -74,8 +74,8 @@ export async function fetchLiveDataverseSolution({
     throw new Error(`Solution "${solutionName}" not found in ${envUrl}.`);
   }
 
-  // 2. Parallel read-only metadata queries
-  const [entitiesResp, stepsResp, flowsResp, webResResp, customApisResp, envVarsResp, connRefsResp] =
+  // 2. Parallel read-only metadata queries (including msdyn_componentlayers for Active unmanaged overrides)
+  const [entitiesResp, stepsResp, flowsResp, webResResp, customApisResp, envVarsResp, connRefsResp, activeLayersResp] =
     await Promise.all([
       odataGet(
         envUrl,
@@ -119,6 +119,14 @@ export async function fetchLiveDataverseSolution({
         bearer,
         fetchImpl
       ).catch(() => ({ value: [] })),
+      sol.ismanaged
+        ? odataGet(
+            envUrl,
+            "msdyn_componentlayers?$filter=msdyn_solutionname eq 'Active'&$select=msdyn_name,msdyn_solutioncomponentname,msdyn_componentid,msdyn_order",
+            bearer,
+            fetchImpl
+          ).catch(() => ({ value: [] }))
+        : Promise.resolve({ value: [] }),
     ]);
 
   const fileMap = new Map();
@@ -235,6 +243,11 @@ export async function fetchLiveDataverseSolution({
       `connectionreferences/${cr.connectionreferencelogicalname}/connectionreference.xml`,
       `<connectionreference connectionreferencelogicalname="${xmlEsc(cr.connectionreferencelogicalname)}"><connectionreferencedisplayname>${xmlEsc(cr.connectionreferencedisplayname || cr.connectionreferencelogicalname)}</connectionreferencedisplayname><connectorid>${xmlEsc(cr.connectorid || '')}</connectorid></connectionreference>`
     );
+  }
+
+  // Synthesize Other/ActiveLayers.json when unmanaged Active layers override a Managed solution
+  if (Array.isArray(activeLayersResp?.value) && activeLayersResp.value.length > 0) {
+    fileMap.set('Other/ActiveLayers.json', JSON.stringify({ value: activeLayersResp.value }, null, 2));
   }
 
   const atlas = buildSolutionAtlasFromFiles(fileMap, sol.uniquename);

@@ -425,6 +425,20 @@ export function auditParsedSolution(parsed) {
     });
   }
 
+  // Rule 20: Unmanaged Active Layer Override on Managed Component (msdyn_componentlayer)
+  for (const ov of parsed.activeLayerOverrides || []) {
+    addFinding({
+      ruleId: 'UNMANAGED_ACTIVE_LAYER_OVERRIDE',
+      title: `Unmanaged Active Layer override detected on ${ov.componentType} "${ov.componentName}"`,
+      severity: 'critical',
+      category: 'alm',
+      componentId: ov.componentId,
+      summary: `An unmanaged "Active" customization layer sits on top of managed ${ov.componentType} "${ov.componentName}". Future managed solution upgrades will be silently masked by this active layer until it is removed.`,
+      remediation: 'Inspect Solution Layers in make.powerapps.com (or call Dataverse RemoveActiveCustomizations Web API) to remove the unmanaged Active layer and fold legitimate changes back into Dev.',
+      receipt: ov.receipt,
+    });
+  }
+
   // Deterministic ordering: critical -> high -> medium, then file + line
   const sevRank = { critical: 0, high: 1, medium: 2 };
   findings.sort(

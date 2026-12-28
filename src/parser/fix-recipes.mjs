@@ -136,6 +136,11 @@ export function buildFixRecipe(finding, atlas) {
       after = 'Assign single-solution ownership (Core Schema solution owns tables/columns; feature solutions include subcomponents with IncludeEntityMetadata=false).';
       break;
     }
+    case 'UNMANAGED_ACTIVE_LAYER_OVERRIDE': {
+      language = 'http';
+      after = 'POST /api/data/v9.2/RemoveActiveCustomizations\n{\n  "SolutionComponentName": "Entity",\n  "ComponentId": "<component-guid>"\n}\n// Or open Solution Layers in make.powerapps.com -> "Remove active customizations"';
+      break;
+    }
     default:
       break;
   }

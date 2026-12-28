@@ -1234,6 +1234,19 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     almEl.className = 'alm-pill ' + (alm.almReadinessScore >= 85 ? 'sev-ok' : alm.almReadinessScore >= 60 ? 'sev-high' : 'sev-critical');
     $('#risk-tab-count').textContent = String(alm.total);
 
+    const footerEl = $('#scope-footer');
+    if (footerEl) {
+      const dllCount = atlas.stats.compiledAssemblyCount || 0;
+      const dllNote =
+        dllCount > 0
+          ? ` ⚠ ${dllCount} compiled .dll plugin ${dllCount === 1 ? 'assembly' : 'assemblies'} detected (C# source not embedded).`
+          : '';
+      footerEl.innerHTML =
+        `Every edge carries a primary file:line receipt.${escapeHtml(dllNote)} · ` +
+        `<a href="https://github.com/chamarairesh1982/dataverse-solution-atlas/blob/main/docs/wiki/Home.md" target="_blank" rel="noopener noreferrer">Usage Wiki</a> · ` +
+        `<a href="https://github.com/chamarairesh1982/dataverse-solution-atlas/blob/main/docs/wiki/Testing-and-Microsoft-Benchmarks.md" target="_blank" rel="noopener noreferrer">Microsoft CoE Benchmarks</a>`;
+    }
+
     renderAll();
     fitGraphToView();
   }

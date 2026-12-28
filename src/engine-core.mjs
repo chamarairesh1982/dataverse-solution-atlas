@@ -100,7 +100,7 @@ export function createAtlasEngineFromData(atlas) {
   const tools = [
     {
       name: 'solution_overview',
-      description: 'Return verified solution metadata, component counts across all 17 Dataverse & Power Platform types, evidence breakdown (declared vs static_ref), and ALM readiness score.',
+      description: 'Return verified solution metadata, component counts across all 18 Dataverse & Power Platform types, evidence breakdown (declared vs static_ref), compiled .dll assembly disclosure, and ALM readiness score.',
       annotations: { readOnlyHint: true, idempotentHint: true },
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     },
@@ -231,13 +231,20 @@ export function createAtlasEngineFromData(atlas) {
 
   function callTool(name, args = {}) {
     switch (name) {
-      case 'solution_overview':
+      case 'solution_overview': {
+        const dllCount = atlas.stats.compiledAssemblyCount || 0;
+        const dllNote =
+          dllCount > 0
+            ? ` Detected ${dllCount} compiled plugin ${dllCount === 1 ? 'assembly' : 'assemblies'} (*.dll) without C# source: ${(atlas.stats.compiledAssemblies || []).join(', ')}.`
+            : '';
         return clampOutput({
           solution: atlas.solution,
           stats: atlas.stats,
           scopeDisclosure:
-            'Reflects only artifacts present in the unpacked solution directory. Runtime Dataverse environment settings, unmanaged hotfix layers, and external assemblies without C# source are outside static scope.',
+            'Reflects only artifacts present in the solution package (or live Web API v9.2 metadata). Runtime Dataverse data and compiled .dll bodies without C# source are outside static C# rule scope.' +
+            dllNote,
         });
+      }
 
       case 'search_components': {
         const q = String(args.query || '').trim().toLowerCase();

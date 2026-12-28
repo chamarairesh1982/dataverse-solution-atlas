@@ -1,4 +1,4 @@
-# 3. 19 Built-In Rules & Custom Team Policies
+# 3. 20 Built-In Rules & Custom Team Policies
 
 ## ALM Readiness Score Formula
 
@@ -16,7 +16,7 @@ ALM Score = max(0, 100 - (critical * 18 + high * 10 + medium * 5))
 
 ---
 
-## Complete 19-Rule Reference
+## Complete 20-Rule Reference
 
 | # | Rule ID | Severity | Category | What It Catches |
 | ---: | --- | :--- | :--- | --- |
@@ -39,6 +39,7 @@ ALM Score = max(0, 100 - (critical * 18 + high * 10 + medium * 5))
 | 17 | `MISSING_PUBLISHER_PREFIX` | **Medium** | ALM | Custom table, column, Connection Ref, or Env Var does not match `Solution.xml` `<CustomizationPrefix>` (e.g., `new_`) |
 | 18 | `BUSINESS_RULE_JS_CONFLICT` | **Medium** | Maintainability | Both a Business Rule and a client JS WebResource manipulate the same Dataverse column |
 | 19 | `CROSS_SOLUTION_LAYER_COLLISION` | **High / Med** | ALM | Two or more solutions modify the same component across Managed/Unmanaged layers (Portfolio mode) |
+| 20 | `UNMANAGED_ACTIVE_LAYER_OVERRIDE` | **Critical** | ALM | Unmanaged `Active` customization layer (`msdyn_componentlayer`) overrides a Managed component in Test/Prod, silently masking future managed upgrades |
 
 *(Plus `SUPPRESSION_EXPIRED` when a configured CAB waiver passes its `expires` date.)*
 
