@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       publish_nuget:
-        description: 'Publish XrmToolBox .nupkg to NuGet.org (requires NUGET_API_KEY secret)'
+        description: 'Publish XrmToolBox .nupkg to NuGet.org via OIDC Trusted Publishing (Chamara)'
         type: boolean
         default: true
       publish_vscode:
-        description: 'Publish VS Code .vsix to Visual Studio Marketplace (requires VSCE_PAT secret)'
+        description: 'Publish VS Code .vsix to Visual Studio Marketplace via OIDC Trusted Publishing (ChamaraIresh)'
         type: boolean
         default: true
       publish_npm:
@@ -19,15 +19,13 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
 
 jobs:
   build-and-publish:
     runs-on: windows-latest
     env:
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -78,18 +76,25 @@ jobs:
           name: distribution-packages
           path: release-packages/*
 
-      - name: Publish XrmToolBox Plugin to NuGet.org (Chamara)
-        if: (github.event_name == 'release' || inputs.publish_nuget == true) && env.NUGET_API_KEY != ''
+      - name: NuGet.org OIDC Trusted Publishing Login (Chamara)
+        id: nuget-login
+        if: github.event_name == 'release' || inputs.publish_nuget == true
+        uses: NuGet/login@v1
+        with:
+          user: Chamara
+
+      - name: Publish XrmToolBox Plugin to NuGet.org (OIDC)
+        if: github.event_name == 'release' || inputs.publish_nuget == true
         shell: pwsh
         run: |
-          dotnet nuget push "release-packages/*.nupkg" --api-key "$env:NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push "release-packages/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
-      - name: Publish VS Code Extension to Visual Studio Marketplace (ChamaraIresh)
-        if: (github.event_name == 'release' || inputs.publish_vscode == true) && env.VSCE_PAT != ''
+      - name: Publish VS Code Extension to Visual Studio Marketplace (OIDC — ChamaraIresh)
+        if: github.event_name == 'release' || inputs.publish_vscode == true
         shell: pwsh
         run: |
           $vsix = (Get-ChildItem release-packages/*.vsix | Select-Object -First 1).FullName
-          npx -y @vscode/vsce publish --packagePath "$vsix" --pat "$env:VSCE_PAT"
+          npx -y @vscode/vsce publish --packagePath "$vsix" --oidc --skip-duplicate
 
       - name: Publish CLI & MCP Package to npmjs.com
         if: (github.event_name == 'release' || inputs.publish_npm == true) && env.NPM_TOKEN != ''
