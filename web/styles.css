@@ -660,6 +660,37 @@ body {
 }
 .receipt-excerpt { color: var(--ink); white-space: pre-wrap; word-break: break-word; }
 
+.fix-details {
+  margin-top: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  padding: 0.45rem 0.65rem;
+}
+.fix-details summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+.fix-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+.fix-pane pre {
+  margin: 0.25rem 0 0;
+  padding: 0.5rem;
+  border-radius: 5px;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
 /* Export View */
 .export-grid {
   display: grid;

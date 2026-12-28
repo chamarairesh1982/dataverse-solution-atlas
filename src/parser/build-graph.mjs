@@ -14,8 +14,7 @@ export function buildSolutionAtlas(sourceDir) {
   return assembleAtlasFromParsed(parsed);
 }
 
-export function writeSolutionAtlas(sourceDir, outDir) {
-  const atlas = buildSolutionAtlas(sourceDir);
+export function writeAtlasObject(atlas, outDir) {
   const absOut = path.resolve(outDir);
   fs.mkdirSync(absOut, { recursive: true });
 
@@ -25,7 +24,7 @@ export function writeSolutionAtlas(sourceDir, outDir) {
   fs.writeFileSync(atlasPath, atlasJson, 'utf8');
 
   const manifest = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     solutionUniqueName: atlas.solution.uniqueName,
     solutionVersion: atlas.solution.version,
     atlas: {
@@ -39,4 +38,9 @@ export function writeSolutionAtlas(sourceDir, outDir) {
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   return { atlas, manifest, atlasPath, manifestPath };
+}
+
+export function writeSolutionAtlas(sourceDir, outDir) {
+  const atlas = buildSolutionAtlas(sourceDir);
+  return writeAtlasObject(atlas, outDir);
 }

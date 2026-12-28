@@ -12,7 +12,9 @@ import { buildSolutionAtlas, writeSolutionAtlas } from '../src/parser/build-grap
 import { buildSolutionAtlasFromFiles } from '../src/parser/build-graph-core.mjs';
 import { extractZipTextFiles } from '../src/parser/zip-reader.mjs';
 import { diffAtlases } from '../src/parser/diff-atlas.mjs';
-import { exportAuditCsv, exportAuditMarkdown } from '../src/parser/report-export.mjs';
+import { mergeSolutionAtlases } from '../src/parser/merge-atlases.mjs';
+import { buildFixRecipe } from '../src/parser/fix-recipes.mjs';
+import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from '../src/parser/report-export.mjs';
 import { formatPrCommentMarkdown } from '../scripts/pr-comment.mjs';
 import { createAtlasEngine } from '../src/engine.mjs';
 import { startStdioServer } from '../src/mcp-server.mjs';
@@ -173,7 +175,7 @@ test('serves MCP JSON-RPC 2.0 over stdio cleanly', async () => {
 
   assert.equal(lines.length, 3);
   assert.equal(lines[0].result.protocolVersion, '2024-11-05');
-  assert.equal(lines[1].result.tools.length, 8);
+  assert.equal(lines[1].result.tools.length, 9);
   assert.ok(lines[1].result.tools.every((t) => t.annotations?.readOnlyHint === true));
   const almResult = JSON.parse(lines[2].result.content[0].text);
   assert.equal(almResult.solution, 'ContosoSalesGovernance');
@@ -392,4 +394,37 @@ test('parses raw make.powerapps.com monolithic customizations.xml ZIP export dir
   assert.ok(atlas.nodes.some((n) => n.type === 'connection_reference'));
   assert.ok(atlas.risks.some((r) => r.ruleId === 'UNFILTERED_UPDATE_PLUGIN'));
   assert.ok(atlas.risks.some((r) => r.ruleId === 'SECURITY_ROLE_GLOBAL_DELETE'));
+});
+
+test('exports valid OASIS SARIF 2.1.0 and builds context-aware Before/After Fix Recipes via MCP', () => {
+  const atlas = buildSolutionAtlas(SAMPLE_DIR);
+  const sarif = JSON.parse(exportAuditSarif(atlas));
+  assert.equal(sarif.version, '2.1.0');
+  assert.equal(sarif.runs[0].tool.driver.name, 'Dataverse Solution Atlas');
+  assert.equal(sarif.runs[0].results.length, atlas.risks.length);
+  assert.ok(sarif.runs[0].tool.driver.rules.length >= 15);
+  assert.ok(sarif.runs[0].results.every((res) => res.locations[0].physicalLocation.region.startLine >= 1));
+
+  const engine = createAtlasEngine(atlas);
+  const fixRes = engine.callTool('get_fix_recipe', { ruleId: 'COLUMNSET_ALL_COLUMNS' });
+  assert.equal(fixRes.count, 1);
+  assert.equal(fixRes.recipes[0].language, 'csharp');
+  assert.ok(fixRes.recipes[0].after.includes('new ColumnSet('));
+  assert.ok(fixRes.recipes[0].aiRefactorPrompt.includes('Plugins/AccountSyncPlugin.cs:'));
+
+  const directRecipe = buildFixRecipe(atlas.risks[0], atlas);
+  assert.ok(directRecipe.aiRefactorPrompt.length > 50);
+});
+
+test('merges multiple Dynamics 365 solutions and flags cross-solution managed layer collisions', () => {
+  const sales = buildSolutionAtlas(SAMPLE_DIR);
+  const service = buildSolutionAtlas(path.join(ROOT, 'sample-solution-service'));
+  const portfolio = mergeSolutionAtlases([sales, service]);
+
+  assert.equal(portfolio.portfolio.solutionCount, 2);
+  assert.ok(portfolio.portfolio.collisionCount >= 2, 'Should detect overlapping account + contoso_opportunity_form.js');
+  const jsCollision = portfolio.portfolio.collisions.find((c) => c.componentId === 'web_resource:contoso_opportunity_form.js');
+  assert.ok(jsCollision, 'Should flag high-risk WebResource layer collision');
+  assert.equal(jsCollision.severity, 'high');
+  assert.ok(portfolio.risks.some((r) => r.ruleId === 'CROSS_SOLUTION_LAYER_COLLISION'));
 });

@@ -7,7 +7,9 @@
 import { extractZipTextFiles } from './lib/zip-reader.mjs';
 import { buildSolutionAtlasFromFiles } from './lib/build-graph-core.mjs';
 import { diffAtlases } from './lib/diff-atlas.mjs';
-import { exportAuditCsv, exportAuditMarkdown } from './lib/report-export.mjs';
+import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from './lib/report-export.mjs';
+import { buildFixRecipe } from './lib/fix-recipes.mjs';
+import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
 
 (function () {
   const TYPE_META = {
@@ -337,13 +339,18 @@ import { exportAuditCsv, exportAuditMarkdown } from './lib/report-export.mjs';
     $('#risk-list').innerHTML = list
       .map((r) => {
         const comp = state.nodesById.get(r.componentId);
+        const recipe = buildFixRecipe(r, state.atlas);
         return `<article class="risk-card sev-${r.severity}">
           <div class="risk-card-top">
             <div>
               <span class="sev-tag ${r.severity}">${escapeHtml(r.severity)}</span>
               <code style="margin-left:0.4rem;font-size:0.76rem;color:var(--muted)">${escapeHtml(r.ruleId)}</code>
+              ${r.solution ? `<span class="muted" style="margin-left:0.4rem;font-size:0.73rem">[${escapeHtml(r.solution)}]</span>` : ''}
             </div>
-            ${comp ? `<button type="button" class="mini-btn jump-node" data-id="${escapeHtml(comp.id)}">Inspect ${escapeHtml(comp.displayName)} →</button>` : ''}
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+              <button type="button" class="mini-btn copy-ai-fix no-print" data-risk-id="${escapeHtml(r.id)}">✨ Copy AI Refactor Prompt</button>
+              ${comp ? `<button type="button" class="mini-btn jump-node no-print" data-id="${escapeHtml(comp.id)}">Inspect ${escapeHtml(comp.displayName)} →</button>` : ''}
+            </div>
           </div>
           <h3>${escapeHtml(r.title)}</h3>
           <p>${escapeHtml(r.summary)}</p>
@@ -355,9 +362,27 @@ import { exportAuditCsv, exportAuditMarkdown } from './lib/report-export.mjs';
             </div>
             <div class="receipt-excerpt">${escapeHtml(r.receipt.excerpt)}</div>
           </div>
+          <details class="fix-details no-print">
+            <summary>View Before / After Fix Recipe (${escapeHtml(recipe.language)})</summary>
+            <div class="fix-grid">
+              <div class="fix-pane"><span class="muted" style="font-size:0.72rem;font-weight:700">BEFORE</span><pre>${escapeHtml(recipe.before)}</pre></div>
+              <div class="fix-pane"><span style="color:var(--ok);font-size:0.72rem;font-weight:700">AFTER (RECOMMENDED)</span><pre>${escapeHtml(recipe.after)}</pre></div>
+            </div>
+          </details>
         </article>`;
       })
       .join('');
+
+    $$('.copy-ai-fix').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const finding = state.atlas.risks.find((x) => x.id === btn.dataset.riskId);
+        if (!finding || !navigator.clipboard) return;
+        const recipe = buildFixRecipe(finding, state.atlas);
+        await navigator.clipboard.writeText(recipe.aiRefactorPrompt);
+        btn.textContent = '✓ Prompt Copied';
+        setTimeout(() => { btn.textContent = '✨ Copy AI Refactor Prompt'; }, 1400);
+      });
+    });
 
     $$('.jump-node').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -698,18 +723,49 @@ import { exportAuditCsv, exportAuditMarkdown } from './lib/report-export.mjs';
         : '<p class="muted">No differences detected between the two snapshots.</p>';
     }
 
+    async function loadMultipleFiles(fileList) {
+      const files = [...fileList];
+      if (!files.length) return;
+      if (files.length === 1) {
+        const parsed = await parseDroppedFile(files[0]);
+        applyAtlas(parsed, `Local file: ${files[0].name} (100% browser-local)`);
+      } else {
+        const atlases = [];
+        for (const f of files) atlases.push(await parseDroppedFile(f));
+        const merged = mergeSolutionAtlases(atlases);
+        applyAtlas(
+          merged,
+          `Multi-Solution Portfolio (${files.length} files · ${merged.portfolio.collisionCount} layer collisions)`
+        );
+      }
+      $('#reset-sample-btn').hidden = false;
+    }
+
     $('#load-atlas-btn').addEventListener('click', () => $('#load-atlas-file').click());
     $('#load-atlas-file').addEventListener('change', async (ev) => {
-      const file = ev.target.files?.[0];
-      if (!file) return;
       try {
-        const parsed = await parseDroppedFile(file);
-        applyAtlas(parsed, `Local file: ${file.name} (100% browser-local)`);
-        $('#reset-sample-btn').hidden = false;
+        await loadMultipleFiles(ev.target.files || []);
       } catch (err) {
         $('#sol-subtitle').textContent = `Load error: ${err.message}`;
       } finally {
         ev.target.value = '';
+      }
+    });
+
+    $('#portfolio-demo-btn')?.addEventListener('click', async () => {
+      try {
+        const [a1, a2] = await Promise.all([
+          fetch('./data/atlas.json').then((r) => r.json()),
+          fetch('./data/companion-atlas.json').then((r) => r.json()),
+        ]);
+        const merged = mergeSolutionAtlases([a1, a2]);
+        applyAtlas(
+          merged,
+          `Portfolio Demo: 2 Solutions · ${merged.portfolio.collisionCount} cross-solution layer collisions`
+        );
+        $('#reset-sample-btn').hidden = false;
+      } catch (err) {
+        $('#sol-subtitle').textContent = `Portfolio demo error: ${err.message}`;
       }
     });
 
@@ -805,12 +861,8 @@ import { exportAuditCsv, exportAuditMarkdown } from './lib/report-export.mjs';
       ev.preventDefault();
       dragDepth = 0;
       $('#drop-overlay').hidden = true;
-      const file = ev.dataTransfer?.files?.[0];
-      if (!file) return;
       try {
-        const parsed = await parseDroppedFile(file);
-        applyAtlas(parsed, `Dropped: ${file.name} (100% browser-local)`);
-        $('#reset-sample-btn').hidden = false;
+        await loadMultipleFiles(ev.dataTransfer?.files || []);
       } catch (err) {
         $('#sol-subtitle').textContent = `Drop error: ${err.message}`;
       }
@@ -853,6 +905,15 @@ import { exportAuditCsv, exportAuditMarkdown } from './lib/report-export.mjs';
         `${state.atlas.solution.uniqueName || 'solution'}-cab-audit.md`,
         exportAuditMarkdown(state.atlas),
         'text/markdown;charset=utf-8'
+      );
+    });
+
+    $('#export-sarif-btn')?.addEventListener('click', () => {
+      if (!state.atlas) return;
+      triggerDownload(
+        `${state.atlas.solution.uniqueName || 'solution'}.sarif`,
+        exportAuditSarif(state.atlas),
+        'application/sarif+json;charset=utf-8'
       );
     });
 

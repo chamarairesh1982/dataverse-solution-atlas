@@ -10,9 +10,10 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeSolutionAtlas } from './parser/build-graph.mjs';
+import { buildSolutionAtlas, writeAtlasObject, writeSolutionAtlas } from './parser/build-graph.mjs';
+import { mergeSolutionAtlases } from './parser/merge-atlases.mjs';
 import { diffAtlases } from './parser/diff-atlas.mjs';
-import { exportAuditCsv, exportAuditMarkdown } from './parser/report-export.mjs';
+import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from './parser/report-export.mjs';
 import { createAtlasEngine, loadAtlasFile } from './engine.mjs';
 import { startStdioServer } from './mcp-server.mjs';
 import { createHttpServer } from './mcp-http.mjs';
@@ -40,12 +41,13 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Dataverse Solution Atlas CLI (v0.4.0)
+  console.log(`Dataverse Solution Atlas CLI (v0.5.0)
 
 Usage:
-  node src/cli.mjs build   [--source ./sample-solution] [--out ./data]
+  node src/cli.mjs build   [--source ./solA,./solB] [--out ./data]
   node src/cli.mjs audit   [--atlas ./data/atlas.json] [--fail-on critical|high|medium]
-  node src/cli.mjs report  [--atlas ./data/atlas.json] [--format md|csv]
+  node src/cli.mjs report  [--atlas ./data/atlas.json] [--format md|csv|sarif]
+  node src/cli.mjs fix     [--atlas ./data/atlas.json] [--rule RULE_ID]
   node src/cli.mjs diff    --base <v1-atlas.json> --target <v2-atlas.json> [--fail-on-new-risk]
   node src/cli.mjs impact  [--atlas ./data/atlas.json] --component <id|name> [--depth 3]
   node src/cli.mjs mermaid [--atlas ./data/atlas.json] [--component <id|name>] [--include-fields]
@@ -61,10 +63,18 @@ const defaultOut = path.join(ROOT, 'data');
 
 try {
   if (cmd === 'build') {
-    const source = flags.source || defaultSource;
+    const sourceArg = String(flags.source || defaultSource);
     const out = flags.out || defaultOut;
-    const { atlas, manifest, atlasPath } = writeSolutionAtlas(source, out);
+    const sources = sourceArg.split(',').map((s) => s.trim()).filter(Boolean);
+    const result =
+      sources.length > 1
+        ? writeAtlasObject(mergeSolutionAtlases(sources.map((s) => buildSolutionAtlas(s))), out)
+        : writeSolutionAtlas(sources[0], out);
+    const { atlas, manifest, atlasPath } = result;
     console.log(`Built Dataverse Solution Atlas for "${atlas.solution.uniqueName}" (v${atlas.solution.version})`);
+    if (atlas.portfolio) {
+      console.log(`  Portfolio: ${atlas.portfolio.solutionCount} solutions, ${atlas.portfolio.collisionCount} cross-solution layer collisions`);
+    }
     console.log(`  Nodes   : ${atlas.stats.nodeCount} (${JSON.stringify(atlas.stats.typeCounts)})`);
     console.log(`  Edges   : ${atlas.stats.edgeCount} (declared: ${atlas.stats.evidenceCounts.declared}, static_ref: ${atlas.stats.evidenceCounts.static_ref})`);
     console.log(`  Risks   : ${atlas.stats.riskSummary.total} (critical: ${atlas.stats.riskSummary.critical}, high: ${atlas.stats.riskSummary.high}, medium: ${atlas.stats.riskSummary.medium})`);
@@ -91,7 +101,16 @@ try {
   } else if (cmd === 'report') {
     const atlas = loadAtlasFile(flags.atlas || defaultAtlas);
     const fmt = String(flags.format || 'md').toLowerCase();
-    console.log(fmt === 'csv' ? exportAuditCsv(atlas) : exportAuditMarkdown(atlas));
+    if (fmt === 'csv') console.log(exportAuditCsv(atlas));
+    else if (fmt === 'sarif') console.log(exportAuditSarif(atlas));
+    else console.log(exportAuditMarkdown(atlas));
+  } else if (cmd === 'fix') {
+    const engine = createAtlasEngine(flags.atlas || defaultAtlas);
+    const res = engine.callTool('get_fix_recipe', {
+      ruleId: flags.rule,
+      component: flags.component,
+    });
+    console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'diff') {
     if (!flags.base || !flags.target) {
       throw new Error('Missing required flags --base <v1.json> --target <v2.json>');

@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 5,
+  "generator": "dataverse-solution-atlas/0.5.0",
+  "solution": {
+    "uniqueName": "ContosoServicePortal",
+    "displayName": "Contoso Service Portal Extension",
+    "description": "",
+    "version": "1.1.0.0",
+    "managed": true,
+    "publisher": "contoso",
+    "customizationPrefix": "contoso",
+    "sourceFile": "Other/Solution.xml"
+  },
+  "stats": {
+    "sourceFilesScanned": 3,
+    "nodeCount": 4,
+    "edgeCount": 4,
+    "typeCounts": {
+      "field": 2,
+      "table": 1,
+      "web_resource": 1
+    },
+    "evidenceCounts": {
+      "declared": 3,
+      "static_ref": 1
+    },
+    "riskSummary": {
+      "total": 0,
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "almReadinessScore": 100,
+      "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",
+      "grade": "Ready"
+    }
+  },
+  "nodes": [
+    {
+      "id": "field:account.contoso_slatier",
+      "urn": "dataverse:field/account.contoso_slatier",
+      "type": "field",
+      "name": "account.contoso_slatier",
+      "displayName": "SLA Tier (account.contoso_slatier)",
+      "layer": "schema",
+      "metadata": {
+        "table": "account",
+        "logicalName": "contoso_slatier",
+        "dataType": "picklist",
+        "isCustom": true,
+        "referencedTable": null
+      },
+      "receipts": [
+        {
+          "file": "Entities/account/Entity.xml",
+          "line": 13,
+          "excerpt": "<attribute PhysicalName=\"contoso_slatier\">",
+          "evidenceType": "declared"
+        }
+      ],
+      "metrics": {
+        "inDegree": 2,
+        "outDegree": 0,
+        "riskCount": 0,
+        "directImpactCount": 2
+      }
+    },
+    {
+      "id": "field:account.creditlimit",
+      "urn": "dataverse:field/account.creditlimit",
+      "type": "field",
+      "name": "account.creditlimit",
+      "displayName": "Credit Limit (account.creditlimit)",
+      "layer": "schema",
+      "metadata": {
+        "table": "account",
+        "logicalName": "creditlimit",
+        "dataType": "money",
+        "isCustom": false,
+        "referencedTable": null
+      },
+      "receipts": [
+        {
+          "file": "Entities/account/Entity.xml",
+          "line": 7,
+          "excerpt": "<attribute PhysicalName=\"creditlimit\">",
+          "evidenceType": "declared"
+        }
+      ],
+      "metrics": {
+        "inDegree": 1,
+        "outDegree": 0,
+        "riskCount": 0,
+        "directImpactCount": 2
+      }
+    },
+    {
+      "id": "table:account",
+      "urn": "dataverse:table/account",
+      "type": "table",
+      "name": "account",
+      "displayName": "Account",
+      "layer": "schema",
+      "metadata": {
+        "logicalName": "account",
+        "isCustom": false
+      },
+      "receipts": [
+        {
+          "file": "Entities/account/Entity.xml",
+          "line": 2,
+          "excerpt": "<Entity>",
+          "evidenceType": "declared"
+        }
+      ],
+      "metrics": {
+        "inDegree": 0,
+        "outDegree": 3,
+        "riskCount": 0,
+        "directImpactCount": 3
+      }
+    },
+    {
+      "id": "web_resource:contoso_opportunity_form.js",
+      "urn": "dataverse:web_resource/contoso_opportunity_form.js",
+      "type": "web_resource",
+      "name": "contoso_opportunity_form.js",
+      "displayName": "contoso_opportunity_form.js",
+      "layer": "client_ui",
+      "metadata": {
+        "file": "WebResources/contoso_opportunity_form.js",
+        "usesDeprecatedXrmPage": false
+      },
+      "receipts": [
+        {
+          "file": "WebResources/contoso_opportunity_form.js",
+          "line": 1,
+          "excerpt": "// Companion solution also packages a modified copy of contoso_opportunity_form.js (creates active-layer collision!)",
+          "evidenceType": "declared"
+        }
+      ],
+      "metrics": {
+        "inDegree": 1,
+        "outDegree": 1,
+        "riskCount": 0,
+        "directImpactCount": 3
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "table:account--contains_field-->field:account.contoso_slatier@Entities/account/Entity.xml:13",
+      "from": "table:account",
+      "to": "field:account.contoso_slatier",
+      "relation": "contains_field",
+      "label": "contains field",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "Entities/account/Entity.xml",
+        "line": 13,
+        "excerpt": "<attribute PhysicalName=\"contoso_slatier\">",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "table:account--contains_field-->field:account.creditlimit@Entities/account/Entity.xml:7",
+      "from": "table:account",
+      "to": "field:account.creditlimit",
+      "relation": "contains_field",
+      "label": "contains field",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "Entities/account/Entity.xml",
+        "line": 7,
+        "excerpt": "<attribute PhysicalName=\"creditlimit\">",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "table:account--loads_web_resource-->web_resource:contoso_opportunity_form.js@Entities/account/Entity.xml:26",
+      "from": "table:account",
+      "to": "web_resource:contoso_opportunity_form.js",
+      "relation": "loads_web_resource",
+      "label": "form library",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "Entities/account/Entity.xml",
+        "line": 26,
+        "excerpt": "<Library name=\"contoso_opportunity_form.js\" />",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "web_resource:contoso_opportunity_form.js--reads_field-->field:account.contoso_slatier@WebResources/contoso_opportunity_form.js:6",
+      "from": "web_resource:contoso_opportunity_form.js",
+      "to": "field:account.contoso_slatier",
+      "relation": "reads_field",
+      "label": "client form script",
+      "evidenceType": "static_ref",
+      "receipt": {
+        "file": "WebResources/contoso_opportunity_form.js",
+        "line": 6,
+        "excerpt": "var sla = formContext.getAttribute(\"contoso_slatier\");",
+        "evidenceType": "static_ref"
+      }
+    }
+  ],
+  "risks": []
+}

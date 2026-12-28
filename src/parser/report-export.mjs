@@ -76,3 +76,95 @@ export function exportAuditMarkdown(atlas) {
   );
   return lines.join('\n') + '\n';
 }
+
+const SARIF_LEVEL = {
+  critical: 'error',
+  high: 'error',
+  medium: 'warning',
+};
+
+const SARIF_SEC_SCORE = {
+  critical: '9.0',
+  high: '7.5',
+  medium: '5.0',
+};
+
+export function exportAuditSarif(atlas) {
+  const rulesById = new Map();
+  const results = [];
+
+  for (const r of atlas.risks || []) {
+    if (!rulesById.has(r.ruleId)) {
+      rulesById.set(r.ruleId, {
+        id: r.ruleId,
+        name: r.ruleId,
+        shortDescription: { text: r.title },
+        fullDescription: { text: r.summary },
+        help: {
+          text: r.remediation,
+          markdown: `**Remediation:** ${r.remediation}`,
+        },
+        defaultConfiguration: {
+          level: SARIF_LEVEL[r.severity] || 'warning',
+        },
+        properties: {
+          tags: ['dynamics-365', 'dataverse', 'power-platform', r.category],
+          'security-severity': SARIF_SEC_SCORE[r.severity] || '5.0',
+        },
+      });
+    }
+
+    results.push({
+      ruleId: r.ruleId,
+      level: SARIF_LEVEL[r.severity] || 'warning',
+      message: {
+        text: `${r.title}. ${r.summary} Remediation: ${r.remediation}`,
+      },
+      locations: [
+        {
+          physicalLocation: {
+            artifactLocation: {
+              uri: r.receipt?.file || 'solution.xml',
+            },
+            region: {
+              startLine: Math.max(1, Number(r.receipt?.line) || 1),
+              snippet: {
+                text: r.receipt?.excerpt || '',
+              },
+            },
+          },
+        },
+      ],
+      properties: {
+        componentId: r.componentId,
+        category: r.category,
+        evidenceType: r.receipt?.evidenceType || 'static_ref',
+        solution: atlas.solution?.uniqueName || 'Unknown',
+      },
+    });
+  }
+
+  return (
+    JSON.stringify(
+      {
+        $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+        version: '2.1.0',
+        runs: [
+          {
+            tool: {
+              driver: {
+                name: 'Dataverse Solution Atlas',
+                version: '0.5.0',
+                informationUri: 'https://dataverse-solution-atlas.web.app/',
+                rules: [...rulesById.values()],
+              },
+            },
+            results,
+          },
+        ],
+      },
+      null,
+      2
+    ) + '\n'
+  );
+}

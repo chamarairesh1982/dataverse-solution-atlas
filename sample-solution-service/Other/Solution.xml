@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ImportExportXml version="9.2.26121.214" SolutionPackageVersion="9.2" languagecode="1033">
+  <SolutionManifest>
+    <UniqueName>ContosoServicePortal</UniqueName>
+    <LocalizedNames>
+      <LocalizedName description="Contoso Service Portal Extension" languagecode="1033" />
+    </LocalizedNames>
+    <Version>1.1.0.0</Version>
+    <Managed>1</Managed>
+    <Publisher>
+      <UniqueName>contoso</UniqueName>
+      <CustomizationPrefix>contoso</CustomizationPrefix>
+    </Publisher>
+  </SolutionManifest>
+</ImportExportXml>

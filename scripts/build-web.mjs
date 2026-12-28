@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeSolutionAtlas } from '../src/parser/build-graph.mjs';
+import { buildSolutionAtlas, writeSolutionAtlas } from '../src/parser/build-graph.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -39,15 +39,24 @@ const BROWSER_MODULES = [
   'diff-atlas.mjs',
   'zip-reader.mjs',
   'report-export.mjs',
+  'fix-recipes.mjs',
+  'merge-atlases.mjs',
 ];
 for (const mod of BROWSER_MODULES) {
   fs.copyFileSync(path.join(PARSER_DIR, mod), path.join(DIST_LIB, mod));
 }
 
-// 2. Build deterministic SHA-256 sample atlas into both data/ and dist/data/
+// 2. Build deterministic SHA-256 sample atlas + companion service atlas for Multi-Solution Portfolio demo
 const { manifest } = writeSolutionAtlas(SAMPLE_DIR, path.join(ROOT, 'data'));
 fs.copyFileSync(path.join(ROOT, 'data', 'atlas.json'), path.join(DIST_DATA, 'atlas.json'));
 fs.copyFileSync(path.join(ROOT, 'data', 'manifest.json'), path.join(DIST_DATA, 'manifest.json'));
+const companionDir = path.join(ROOT, 'sample-solution-service');
+if (fs.existsSync(companionDir)) {
+  const companionAtlas = buildSolutionAtlas(companionDir);
+  const companionJson = JSON.stringify(companionAtlas, null, 2) + '\n';
+  fs.writeFileSync(path.join(ROOT, 'data', 'companion-atlas.json'), companionJson, 'utf8');
+  fs.writeFileSync(path.join(DIST_DATA, 'companion-atlas.json'), companionJson, 'utf8');
+}
 
 // 3. Emit robots.txt and sitemap.xml
 fs.writeFileSync(

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Entity>
+  <Name LocalizedName="Account" OriginalName="Account">account</Name>
+  <EntityInfo>
+    <entity Name="account">
+      <attributes>
+        <attribute PhysicalName="creditlimit">
+          <Type>money</Type>
+          <Name>creditlimit</Name>
+          <LogicalName>creditlimit</LogicalName>
+          <DisplayNames><displayname description="Credit Limit" languagecode="1033" /></DisplayNames>
+        </attribute>
+        <attribute PhysicalName="contoso_slatier">
+          <Type>picklist</Type>
+          <Name>contoso_slatier</Name>
+          <LogicalName>contoso_slatier</LogicalName>
+          <DisplayNames><displayname description="SLA Tier" languagecode="1033" /></DisplayNames>
+        </attribute>
+      </attributes>
+    </entity>
+  </EntityInfo>
+  <FormXml>
+    <forms type="main">
+      <systemform>
+        <formLibraries>
+          <Library name="contoso_opportunity_form.js" />
+        </formLibraries>
+      </systemform>
+    </forms>
+  </FormXml>
+</Entity>

@@ -3,6 +3,8 @@
  * Zero Node built-ins (runs identically in Node.js 22+ and Cloudflare Workers V8 isolates).
  */
 
+import { buildFixRecipe } from './parser/fix-recipes.mjs';
+
 const MAX_RESPONSE_BYTES = 60 * 1024;
 const UTF8 = new TextEncoder();
 
@@ -209,6 +211,20 @@ export function createAtlasEngineFromData(atlas) {
       description: 'Evaluate Dev -> Test -> Prod ALM promotion readiness, listing blocking findings (hardcoded GUIDs, environment URLs, ribbon orphans, unmanaged risks) and transparent score formula.',
       annotations: { readOnlyHint: true, idempotentHint: true },
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    },
+    {
+      name: 'get_fix_recipe',
+      description: 'Return context-aware Before/After Dynamics 365 code fix recipes and a grounded AI refactor prompt for a specific finding ID, rule ID, or component.',
+      annotations: { readOnlyHint: true, idempotentHint: true },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          findingId: { type: 'string', description: 'Exact finding ID (e.g. "risk-001-...").' },
+          ruleId: { type: 'string', description: 'Rule ID (e.g. "COLUMNSET_ALL_COLUMNS", "HARDCODED_ENVIRONMENT_URL").' },
+          component: { type: 'string', description: 'Optional component ID/name to filter recipes.' },
+        },
+        additionalProperties: false,
+      },
     },
   ];
 
@@ -418,6 +434,27 @@ export function createAtlasEngineFromData(atlas) {
             : 'Solution manifest is Unmanaged (expected for Dev source control; export as Managed for downstream Test/Prod promotion).',
           blockerCount: blockers.length,
           blockers,
+        });
+      }
+
+      case 'get_fix_recipe': {
+        let matches = atlas.risks || [];
+        if (args.findingId) {
+          matches = matches.filter((r) => r.id.toLowerCase() === String(args.findingId).toLowerCase());
+        }
+        if (args.ruleId) {
+          matches = matches.filter((r) => r.ruleId.toLowerCase() === String(args.ruleId).toLowerCase());
+        }
+        if (args.component) {
+          const resolved = resolveNode(args.component);
+          const cid = resolved ? resolved.id : String(args.component);
+          matches = matches.filter((r) => r.componentId === cid);
+        }
+        const recipes = matches.slice(0, 10).map((f) => buildFixRecipe(f, atlas));
+        return clampOutput({
+          solution: atlas.solution.uniqueName,
+          count: recipes.length,
+          recipes,
         });
       }
 

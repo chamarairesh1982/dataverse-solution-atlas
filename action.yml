@@ -1,5 +1,5 @@
 name: 'Dataverse Solution Atlas ALM Gate'
-description: 'Build a citation-pinned Dynamics 365 / Dataverse dependency graph, run 18 ALM & anti-pattern checks, and export an executive CAB Markdown/CSV audit report.'
+description: 'Build a citation-pinned Dynamics 365 / Dataverse dependency graph, run 19 ALM & security checks, export SARIF 2.1.0 for native GitHub Code Scanning, and generate CAB reports.'
 author: 'Chamara Iresh'
 branding:
   icon: 'shield'
@@ -7,16 +7,20 @@ branding:
 
 inputs:
   solution-path:
-    description: 'Path to the unpacked Dynamics 365 / Power Platform solution directory'
+    description: 'Path (or comma-separated paths for multi-solution portfolio) to unpacked Dynamics 365 solution folder(s)'
     required: true
   out-dir:
-    description: 'Output directory for atlas.json, manifest.json, and CAB reports'
+    description: 'Output directory for atlas.json, manifest.json, SARIF, and CAB reports'
     required: false
     default: './dataverse-atlas-out'
   fail-on:
     description: 'Minimum risk severity to fail the build (critical, high, medium, or none)'
     required: false
     default: 'critical'
+  upload-sarif:
+    description: 'Upload generated SARIF 2.1.0 findings to GitHub Code Scanning for native inline PR annotations (requires security-events: write)'
+    required: false
+    default: 'false'
 
 outputs:
   atlas-path:
@@ -28,6 +32,9 @@ outputs:
   report-csv-path:
     description: 'Path to the generated CSV risk ledger'
     value: ${{ steps.run-atlas.outputs.report_csv }}
+  sarif-path:
+    description: 'Path to the generated OASIS SARIF 2.1.0 file'
+    value: ${{ steps.run-atlas.outputs.sarif_path }}
 
 runs:
   using: 'composite'
@@ -43,10 +50,18 @@ runs:
         node "${{ github.action_path }}/src/cli.mjs" build --source "${{ inputs.solution-path }}" --out "${{ inputs.out-dir }}"
         node "${{ github.action_path }}/src/cli.mjs" report --atlas "${{ inputs.out-dir }}/atlas.json" --format md > "${{ inputs.out-dir }}/cab-audit.md"
         node "${{ github.action_path }}/src/cli.mjs" report --atlas "${{ inputs.out-dir }}/atlas.json" --format csv > "${{ inputs.out-dir }}/alm-risks.csv"
+        node "${{ github.action_path }}/src/cli.mjs" report --atlas "${{ inputs.out-dir }}/atlas.json" --format sarif > "${{ inputs.out-dir }}/dataverse-atlas.sarif"
         cat "${{ inputs.out-dir }}/cab-audit.md" >> "$GITHUB_STEP_SUMMARY"
         echo "atlas_path=${{ inputs.out-dir }}/atlas.json" >> "$GITHUB_OUTPUT"
         echo "report_md=${{ inputs.out-dir }}/cab-audit.md" >> "$GITHUB_OUTPUT"
         echo "report_csv=${{ inputs.out-dir }}/alm-risks.csv" >> "$GITHUB_OUTPUT"
-        if [ "${{ inputs.fail-on }}" != "none" ]; then
-          node "${{ github.action_path }}/src/cli.mjs" audit --atlas "${{ inputs.out-dir }}/atlas.json" --fail-on "${{ inputs.fail-on }}"
-        fi
+        echo "sarif_path=${{ inputs.out-dir }}/dataverse-atlas.sarif" >> "$GITHUB_OUTPUT"
+    - name: Upload SARIF 2.1.0 to GitHub Code Scanning
+      if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.run-atlas.outputs.sarif_path }}
+    - name: Enforce ALM Quality Gate
+      if: inputs.fail-on != 'none'
+      shell: bash
+      run: node "${{ github.action_path }}/src/cli.mjs" audit --atlas "${{ inputs.out-dir }}/atlas.json" --fail-on "${{ inputs.fail-on }}"

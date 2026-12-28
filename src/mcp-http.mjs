@@ -109,6 +109,14 @@ export function createHttpServer({
         fs.createReadStream(absAtlas).pipe(res);
         return;
       }
+      if (url.pathname === '/data/companion-atlas.json') {
+        const compPath = path.join(path.dirname(absAtlas), 'companion-atlas.json');
+        if (fs.existsSync(compPath)) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          fs.createReadStream(compPath).pipe(res);
+          return;
+        }
+      }
 
       if (url.pathname.startsWith('/lib/')) {
         const modName = url.pathname.slice('/lib/'.length);

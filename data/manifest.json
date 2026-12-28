@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "solutionUniqueName": "ContosoSalesGovernance",
   "solutionVersion": "1.4.2.0",
   "atlas": {
     "file": "atlas.json",
     "bytes": 131804,
-    "sha256": "20ba656ebe9552e4c680aa207fa75c91ae1d48070a40cd1076b477da82bde8fe"
+    "sha256": "f0208455208947bdf5f90c59ef417516a39d09bb0c6ef6141d722354b2886a31"
   },
   "stats": {
     "sourceFilesScanned": 27,

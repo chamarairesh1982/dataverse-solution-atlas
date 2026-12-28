@@ -36,10 +36,11 @@
         <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Diff</button>
         <button type="button" class="tab-btn" data-tab="export" aria-selected="false">Mermaid &amp; MCP</button>
       </div>
-      <button type="button" id="load-atlas-btn" class="icon-btn" title="Open MySolution.zip or atlas.json — 100% browser-local, nothing uploaded">⬆ Open .zip / JSON</button>
-      <input type="file" id="load-atlas-file" accept=".zip,.json,application/zip,application/json" hidden>
+      <button type="button" id="load-atlas-btn" class="icon-btn" title="Open one or multiple .zip / atlas.json files — 100% browser-local, nothing uploaded">⬆ Open .zip / JSON</button>
+      <input type="file" id="load-atlas-file" accept=".zip,.json,application/zip,application/json" multiple hidden>
       <button type="button" id="load-folder-btn" class="icon-btn" title="Open an unpacked solution folder (pac solution unpack) — 100% browser-local">📁 Folder</button>
       <input type="file" id="load-folder-input" webkitdirectory directory multiple hidden>
+      <button type="button" id="portfolio-demo-btn" class="icon-btn" title="Merge 2 sample Dynamics 365 solutions to inspect cross-solution layer collisions">🧩 Portfolio (2)</button>
       <button type="button" id="download-atlas-btn" class="icon-btn" title="Download the current atlas.json for your local MCP server">⬇ JSON</button>
       <button type="button" id="reset-sample-btn" class="icon-btn" hidden title="Switch back to the built-in ContosoSalesGovernance sample">↺ Sample</button>
       <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Blueprint Dark / Engineering Paper Light">☀ Light</button>
@@ -123,6 +124,7 @@
             <button type="button" class="chip-btn" data-sev="medium">Medium</button>
             <button type="button" id="export-csv-btn" class="mini-btn no-print">⬇ CSV</button>
             <button type="button" id="export-md-btn" class="mini-btn no-print">⬇ Markdown</button>
+            <button type="button" id="export-sarif-btn" class="mini-btn no-print">⬇ SARIF 2.1</button>
             <button type="button" id="print-cab-btn" class="mini-btn no-print">🖨 Print A4 CAB</button>
           </div>
         </div>

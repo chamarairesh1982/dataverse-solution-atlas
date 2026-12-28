@@ -11,12 +11,13 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 
 ---
 
-## What It Detects & Maps (v0.4)
+## What It Detects & Maps (v0.5)
 
 - **17 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules, Model-Driven App Modules, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
-- **Raw `make.powerapps.com` `.zip` + `pac solution unpack` Support:** Drop either an exported Power Apps Maker Portal `.zip` (root `solution.xml` + monolithic `customizations.xml`) or an unpacked solution folder directly onto https://dataverse-solution-atlas.web.app/.
-- **Executive CAB Sign-Off Reports + CI/CD Gates:** Export Markdown checklists & CSV risk ledgers (`⬇ CSV`, `⬇ Markdown`, `🖨 Print A4 CAB`, or `node src/cli.mjs report --format md|csv`), use the drop-in Composite GitHub Action ([`action.yml`](action.yml)), or drop [`templates/azure-pipelines-alm-gate.yml`](templates/azure-pipelines-alm-gate.yml) into Azure DevOps.
-- **18 Citation-Pinned Dynamics 365 & Power Platform ALM / Security Rules:**
+- **Multi-Solution Portfolio & Layer-Conflict Mapping:** Drop **multiple `.zip` solutions** in the browser (or pass `--source solA,solB` in CLI) to merge solutions and catch `CROSS_SOLUTION_LAYER_COLLISION` overlaps (Rule #19) before managed-layer conflicts break Test/Production.
+- **Before/After Code Fix Recipes + 1-Click AI Refactor Prompts:** Every finding includes tailored Before/After code patches and a grounded AI Refactor Prompt (accessible in the browser **Risks** tab, via `node src/cli.mjs fix`, and via **MCP tool #9 `get_fix_recipe`**).
+- **SARIF 2.1.0 Native GitHub Code Scanning + CAB Exports:** Export **SARIF 2.1.0** (`--format sarif` / `upload-sarif: 'true'` in [`action.yml`](action.yml)) for native inline PR annotations in GitHub, alongside Markdown CAB checklists, CSV ledgers, Printable A4 sheets, and [`templates/azure-pipelines-alm-gate.yml`](templates/azure-pipelines-alm-gate.yml).
+- **19 Citation-Pinned Dynamics 365 & Power Platform ALM / Security Rules:**
   1. `UNFILTERED_UPDATE_PLUGIN` *(Critical)* — `Update` plugin step with empty/missing `FilteringAttributes`
   2. `SYNC_HTTP_IN_PLUGIN` *(Critical)* — `HttpClient` / `WebClient` inside a synchronous plugin
   3. `HARDCODED_ENVIRONMENT_URL` *(Critical)* — Hardcoded `.crm*.dynamics.com` URL in C#, JS, Power Automate Flow, or Service Endpoint Webhook
@@ -35,7 +36,8 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
   16. `SECURITY_ROLE_GLOBAL_DELETE` *(Medium)* — Security Role grants Organization-wide (`Global`) Delete privilege
   17. `MISSING_PUBLISHER_PREFIX` *(Medium)* — Custom table, column, Connection Reference, or Environment Variable doesn't match the Solution publisher prefix (e.g., leftover `new_`)
   18. `BUSINESS_RULE_JS_CONFLICT` *(Medium)* — Business Rule and client JS WebResource both target the same column
-- **Zero-Dependency Read-Only MCP (8 Tools):** Local stdio (`src/mcp-server.mjs`), local Streamable HTTP (`src/mcp-http.mjs`), Cloudflare Worker remote HTTP (`worker/mcp-worker.mjs`), and reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
+  19. `CROSS_SOLUTION_LAYER_COLLISION` *(High / Medium)* — Two or more solutions modify the same Dataverse component across managed/unmanaged layers
+- **Zero-Dependency Read-Only MCP (9 Tools):** Local stdio (`src/mcp-server.mjs`), local Streamable HTTP (`src/mcp-http.mjs`), Cloudflare Worker remote HTTP (`worker/mcp-worker.mjs`), and reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
 
 ---
 
@@ -105,15 +107,16 @@ node src/cli.mjs serve --atlas ./my-atlas-out/atlas.json --port 4180
 claude mcp add --transport stdio dataverse-atlas -- node "/absolute/path/to/dataverse-solution-atlas/src/mcp-server.mjs" --atlas "/absolute/path/to/dataverse-solution-atlas/data/atlas.json"
 ```
 
-### Supported Read-Only MCP Tools (8)
+### Supported Read-Only MCP Tools (9)
 
 | Tool | Purpose |
 | --- | --- |
 | `solution_overview` | Verified counts, evidence breakdown (`declared` vs `static_ref`), ALM score, and scope boundary disclosure. |
-| `search_components` | Search tables, columns, plugins, flows, web resources, env vars, and security roles. |
+| `search_components` | Search tables, columns, plugins, flows, BPFs, Custom APIs, Power Pages, PCF controls, connection refs, and security roles. |
 | `get_component_dossier` | Full metadata, inbound/outbound `file:line` receipts, and risk findings for any component or `dataverse:` URN. |
 | `analyze_blast_radius` | Multi-hop upstream & downstream impact analysis with related risk findings. |
 | `list_risk_findings` | Filterable ALM/performance/hardcoded-validation risk ledger with remediations. |
-| `trace_field_usage` | Trace every plugin step, C# plugin, Cloud Flow, and JS WebResource referencing a Dataverse column. |
+| `trace_field_usage` | Trace every plugin step, C# plugin, Cloud Flow, BPF, Power Page, PCF control, and JS WebResource referencing a Dataverse column. |
 | `export_mermaid_diagram` | Generate a Mermaid `flowchart LR` (whole solution or scoped to a component's blast radius). |
 | `check_alm_readiness` | Evaluate Dev → Test → Prod promotion blockers with transparent score formula. |
+| `get_fix_recipe` | Return context-aware Before/After Dynamics 365 code fix recipes and a grounded AI refactor prompt for any finding or rule. |
