@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -631,4 +632,167 @@ test('verifies Microsoft CoE Managed vs Unmanaged ZIP parity, BOM stripping, For
 
   const regressDiff = diffAtlases(mAtlas, uAtlas);
   assert.equal(regressDiff.managedTransition, 'managed_to_unmanaged_warning');
+});
+
+test('negative & edge-case resilience: corrupt ZIP, empty folder, malformed JSON flow, and circular lookups', async () => {
+  await assert.rejects(
+    () => extractZipTextFiles(new TextEncoder().encode('not-a-zip-file').buffer),
+    /Invalid ZIP archive/
+  );
+
+  const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-empty-'));
+  try {
+    const emptyAtlas = buildSolutionAtlas(emptyDir);
+    assert.equal(emptyAtlas.stats.nodeCount, 0);
+    assert.equal(emptyAtlas.stats.riskSummary.almReadinessScore, 100);
+    assert.equal(emptyAtlas.stats.riskSummary.grade, 'Ready');
+  } finally {
+    fs.rmSync(emptyDir, { recursive: true, force: true });
+  }
+
+  // Malformed JSON flow + circular A <-> B lookup must not crash or infinite-loop
+  const trickyMap = new Map([
+    ['Workflows/BrokenFlow.json', '{ invalid json'],
+    [
+      'Entities/a/Entity.xml',
+      '<Entity><Name>table_a</Name><EntityInfo><entity Name="table_a"><attributes><attribute PhysicalName="ref_b"><Type>lookup</Type><LogicalName>ref_b</LogicalName><ReferencedEntityName>table_b</ReferencedEntityName></attribute></attributes></entity></EntityInfo></Entity>',
+    ],
+    [
+      'Entities/b/Entity.xml',
+      '<Entity><Name>table_b</Name><EntityInfo><entity Name="table_b"><attributes><attribute PhysicalName="ref_a"><Type>lookup</Type><LogicalName>ref_a</LogicalName><ReferencedEntityName>table_a</ReferencedEntityName></attribute></attributes></entity></EntityInfo></Entity>',
+    ],
+  ]);
+  const circularAtlas = buildSolutionAtlasFromFiles(trickyMap, 'CircularTest');
+  const engine = createAtlasEngine(circularAtlas);
+  const blast = engine.callTool('analyze_blast_radius', { component: 'table:table_a', maxDepth: 4 });
+  assert.equal(blast.found, true);
+  assert.ok(blast.impactedNodes.some((n) => n.id === 'table:table_b'));
+});
+
+test('end-to-end CLI matrix exercises build, portfolio build, audit exit code, report md/csv/sarif, fix, diff, impact, and mermaid', () => {
+  const cli = path.join(ROOT, 'src/cli.mjs');
+  const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-cli-'));
+  const tmpPort = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-cli-port-'));
+  try {
+    const buildOut = execFileSync(process.execPath, [cli, 'build', '--source', SAMPLE_DIR, '--out', tmpOut], { encoding: 'utf8' });
+    assert.match(buildOut, /ContosoSalesGovernance/);
+
+    const atlasPath = path.join(tmpOut, 'atlas.json');
+    const portOut = execFileSync(
+      process.execPath,
+      [cli, 'build', '--source', `${SAMPLE_DIR},${path.join(ROOT, 'sample-solution-service')}`, '--out', tmpPort],
+      { encoding: 'utf8' }
+    );
+    assert.match(portOut, /Portfolio: 2 solutions/);
+
+    // Audit with --fail-on critical must exit with code 2
+    let auditExit = 0;
+    try {
+      execFileSync(process.execPath, [cli, 'audit', '--atlas', atlasPath, '--fail-on', 'critical'], { stdio: 'pipe' });
+    } catch (err) {
+      auditExit = err.status;
+    }
+    assert.equal(auditExit, 2, 'audit --fail-on critical should return exit code 2 when critical risks exist');
+
+    const mdReport = execFileSync(process.execPath, [cli, 'report', '--atlas', atlasPath, '--format', 'md'], { encoding: 'utf8' });
+    assert.match(mdReport, /Executive ALM Audit/);
+
+    const csvReport = execFileSync(process.execPath, [cli, 'report', '--atlas', atlasPath, '--format', 'csv'], { encoding: 'utf8' });
+    assert.match(csvReport, /^Severity,RuleId,Category,/);
+
+    const sarifReport = JSON.parse(execFileSync(process.execPath, [cli, 'report', '--atlas', atlasPath, '--format', 'sarif'], { encoding: 'utf8' }));
+    assert.equal(sarifReport.version, '2.1.0');
+
+    const fixOut = JSON.parse(execFileSync(process.execPath, [cli, 'fix', '--atlas', atlasPath, '--rule', 'COLUMNSET_ALL_COLUMNS'], { encoding: 'utf8' }));
+    assert.equal(fixOut.count, 1);
+
+    const impactOut = JSON.parse(execFileSync(process.execPath, [cli, 'impact', '--atlas', atlasPath, '--component', 'table:opportunity'], { encoding: 'utf8' }));
+    assert.equal(impactOut.found, true);
+
+    const mermaidOut = execFileSync(process.execPath, [cli, 'mermaid', '--atlas', atlasPath, '--component', 'table:opportunity'], { encoding: 'utf8' });
+    assert.match(mermaidOut, /^flowchart LR/);
+
+    const diffOut = JSON.parse(
+      execFileSync(process.execPath, [cli, 'diff', '--base', atlasPath, '--target', path.join(tmpPort, 'atlas.json')], { encoding: 'utf8' })
+    );
+    assert.ok(diffOut.counts.newRisks >= 1);
+  } finally {
+    fs.rmSync(tmpOut, { recursive: true, force: true });
+    fs.rmSync(tmpPort, { recursive: true, force: true });
+  }
+});
+
+test('MCP Worker and HTTP guardrails reject malformed JSON, unknown methods, unknown tools, and oversized payloads', async () => {
+  const getMcp = await worker.fetch(new Request('https://example.workers.dev/mcp', { method: 'GET' }));
+  assert.equal(getMcp.status, 405);
+
+  const badJson = await worker.fetch(new Request('https://example.workers.dev/mcp', { method: 'POST', body: '{bad' }));
+  assert.equal(badJson.status, 400);
+
+  const tooBig = await worker.fetch(
+    new Request('https://example.workers.dev/mcp', { method: 'POST', body: 'x'.repeat(140 * 1024) })
+  );
+  assert.equal(tooBig.status, 413);
+
+  const unknownMethod = await worker.fetch(
+    new Request('https://example.workers.dev/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'does/not/exist' }),
+    })
+  );
+  const umJson = await unknownMethod.json();
+  assert.equal(umJson.error.code, -32601);
+
+  const unknownTool = await worker.fetch(
+    new Request('https://example.workers.dev/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'fake_tool', arguments: {} } }),
+    })
+  );
+  const utJson = await unknownTool.json();
+  assert.equal(utJson.result.isError, true);
+});
+
+test('all 19 built-in rules produce non-empty Before/After Fix Recipes and AI Refactor Prompts', () => {
+  const atlas = buildSolutionAtlas(SAMPLE_DIR);
+  const all19Rules = [
+    'UNFILTERED_UPDATE_PLUGIN',
+    'SYNC_HTTP_IN_PLUGIN',
+    'HARDCODED_ENVIRONMENT_URL',
+    'FLOW_INFINITE_LOOP_RISK',
+    'COLUMNSET_ALL_COLUMNS',
+    'RETRIEVEMULTIPLE_NO_TOPCOUNT',
+    'HARDCODED_VALIDATION',
+    'HARDCODED_GUID',
+    'UNFILTERED_DATAVERSE_FLOW_TRIGGER',
+    'RIBBON_ORPHAN_WEBRESOURCE',
+    'FLOW_UNMANAGED_CONNECTION_REF',
+    'POWER_PAGES_FETCHXML_NO_COUNT',
+    'POWER_PAGES_LIQUID_UNESCAPED_OUTPUT',
+    'DEPRECATED_XRM_PAGE',
+    'CUSTOM_API_MISSING_PLUGIN_TYPE',
+    'SECURITY_ROLE_GLOBAL_DELETE',
+    'MISSING_PUBLISHER_PREFIX',
+    'BUSINESS_RULE_JS_CONFLICT',
+    'CROSS_SOLUTION_LAYER_COLLISION',
+  ];
+
+  for (const ruleId of all19Rules) {
+    const recipe = buildFixRecipe(
+      {
+        id: `test-${ruleId}`,
+        ruleId,
+        severity: 'high',
+        componentId: 'table:opportunity',
+        summary: `Synthetic test for ${ruleId}`,
+        remediation: `Remediate ${ruleId}`,
+        receipt: { file: 'Plugins/AccountSyncPlugin.cs', line: 10, excerpt: 'sample', evidenceType: 'static_ref' },
+      },
+      atlas
+    );
+    assert.ok(recipe.after && recipe.after.length > 10, `Missing after snippet for ${ruleId}`);
+    assert.ok(recipe.aiRefactorPrompt.includes(ruleId), `Missing ruleId in AI prompt for ${ruleId}`);
+  }
 });

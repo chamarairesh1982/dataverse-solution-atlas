@@ -4,16 +4,17 @@
 
 - **Live Explorer (Firebase Hosting):** https://dataverse-solution-atlas.web.app/
 - **Public Remote HTTP MCP (Cloudflare Workers):** `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp` ([Health Check](https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/healthz))
+- **Documentation Wiki & Usage Handbook:** [`docs/wiki/Home.md`](docs/wiki/Home.md) — Browser Guide, CLI & Live Connector, 19 Rules & Custom Policies, CI/CD (SARIF & Azure DevOps), MCP & AI Agents, and Microsoft CoE Benchmarks
 - **Repository:** https://github.com/chamarairesh1982/dataverse-solution-atlas
-- **Browser-Local Privacy (v0.3):** Open the hosted explorer to inspect the built-in `ContosoSalesGovernance` sample, or **drag and drop any exported `MySolution.zip`**, pick an unpacked solution folder (`📁 Folder`), or load `atlas.json` **100% client-side in your browser** (native `DecompressionStream` — zero server upload).
+- **Browser-Local Privacy:** Open the hosted explorer to inspect the built-in `ContosoSalesGovernance` sample, or **drag and drop any exported `MySolution.zip`** (or multiple `.zip` files for portfolio collision checks), pick an unpacked solution folder (`📁 Folder`), or load `atlas.json` **100% client-side in your browser** (native `DecompressionStream` — zero server upload).
 
 Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse solution (`pac solution unpack` / SolutionPackager layout) or exported Solution `.zip` into a deterministic, SHA-256-verified dependency graph where **every edge and every risk finding carries an exact `file:line` receipt**, visibly separating **declared metadata** from **static code references**.
 
 ---
 
-## What It Detects & Maps (v1.0.0)
+## What It Detects & Maps (v1.0.1)
 
-- **17 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules, Model-Driven App Modules, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
+- **18 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges & `Formulas/*.xaml` calculated formula annotations), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules (including Microsoft `ClientActivities` XAML), Model-Driven App Modules, Canvas Apps, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
 - **Offline `.zip` / Folder Drop + Live Dataverse Web API v9.2 Connector:** Drop raw `make.powerapps.com` `.zip` exports or unpacked folders 100% browser-locally, OR pull live read-only org metadata via `node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName>`.
 - **Custom Team Policies & Expiring Suppressions:** Drop a `dataverse-atlas.config.json` (see [`dataverse-atlas.config.example.json`](dataverse-atlas.config.example.json)) to add custom org regex rules, override severities, and record expiring CAB waivers (`SUPPRESSION_EXPIRED`).
 - **Multi-Solution Portfolio & Layer-Conflict Mapping:** Drop **multiple `.zip` solutions** in the browser (or pass `--source solA,solB` in CLI) to merge solutions and catch `CROSS_SOLUTION_LAYER_COLLISION` overlaps (Rule #19) before managed-layer conflicts break Test/Production.
@@ -40,6 +41,29 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
   18. `BUSINESS_RULE_JS_CONFLICT` *(Medium)* — Business Rule and client JS WebResource both target the same column
   19. `CROSS_SOLUTION_LAYER_COLLISION` *(High / Medium)* — Two or more solutions modify the same Dataverse component across managed/unmanaged layers
 - **Zero-Dependency Read-Only MCP (9 Tools):** Local stdio (`src/mcp-server.mjs`), local Streamable HTTP (`src/mcp-http.mjs`), Cloudflare Worker remote HTTP (`worker/mcp-worker.mjs`), and reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
+
+---
+
+## Documentation Wiki & Published Microsoft CoE Benchmarks
+
+Read the complete 6-part handbook in **[`docs/wiki/Home.md`](docs/wiki/Home.md)**:
+
+1. **[Getting Started & Browser Explorer](docs/wiki/Getting-Started-and-Browser-Guide.md)** — Drag-and-drop `.zip`, Blast Radius, Fix Recipes, Visual Diff, Portfolio Mode, and A4 Print.
+2. **[CLI & Live Dataverse Connector Guide](docs/wiki/CLI-and-Live-Dataverse-Guide.md)** — Full CLI reference (`build`, `fetch-live`, `audit`, `report`, `fix`, `diff`, `impact`, `mermaid`, `serve`, `mcp`).
+3. **[19 Built-In Rules & Custom Team Policies](docs/wiki/Rules-and-Custom-Policies.md)** — Full rule catalog + `dataverse-atlas.config.json` custom regex rules, overrides, and expiring CAB waivers.
+4. **[CI/CD: GitHub Actions (SARIF 2.1.0) & Azure DevOps](docs/wiki/CI-CD-GitHub-Actions-and-Azure-DevOps.md)** — Inline PR Code Scanning annotations, PR diff comments, and Azure DevOps pipeline template.
+5. **[MCP & AI Coding Agents Guide](docs/wiki/MCP-and-AI-Agents-Guide.md)** — All 9 read-only MCP tools for Claude Code, Codex, Antigravity, and Cursor.
+6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **18/18 automated test suites** + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
+
+| Official Microsoft CoE Solution (`CoEStarterKit-February2026`) | Packaging | Size | Parse Time | Nodes | Edges | Risks / SARIF |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `admintaskanalysis_core_1.3.20230724.1_managed.zip` | Managed | 16 KB | **51 ms** | 40 | 41 | 1 |
+| `ALMAcceleratorSampleSolution_1.0.20231109.2.zip` | Unmanaged | — | **18 ms** | 40 | 35 | 1 |
+| `CenterofExcellencePipelineAccelerator_1.0.20231109.1.zip` *(+ `_managed.zip`)* | Unmanaged & Managed | — | **59–61 ms** | 247 | 297 | 6 *(1:1 parity)* |
+| `CenterofExcellenceInnovationBacklog_3.1_managed.zip` | Managed | 1.56 MB | **87–126 ms** | 455 | 535 | 18 |
+| `CenterofExcellenceNurtureComponents_3.20.3_managed.zip` | Managed | 2.78 MB | **161 ms** | 401 | 501 | 25 |
+| `CenterofExcellenceCoreComponents_4.50.9_managed.zip` | Managed | **28.9 MB** | **1,260 ms** | **1,914** | **2,633** | **113** |
+| **3-Solution CoE Portfolio Merge** *(Core + Nurture + InnovationBacklog)* | Managed Portfolio | 33.2 MB | **13 ms** *(merge)* | **2,744** | **3,669** | **26 layer collisions** |
 
 ---
 
