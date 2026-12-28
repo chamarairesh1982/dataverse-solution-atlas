@@ -10,6 +10,9 @@
     <Product>Dataverse Solution Atlas for XrmToolBox</Product>
     <Description>Citation-first Dynamics 365 &amp; Dataverse Solution Knowledge Graph, Blast-Radius Explorer, 20-Rule ALM/Security Auditor (including live Active Layer overrides), and Nested .msapp Analyzer inside XrmToolBox.</Description>
     <Copyright>Copyright (c) 2026 Chamara Iresh (MIT)</Copyright>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/chamarairesh1982/dataverse-solution-atlas.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <LangVersion>latest</LangVersion>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
@@ -24,6 +27,10 @@
   <ItemGroup>
     <Reference Include="System.ComponentModel.Composition" />
     <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup Condition="Exists('wwwroot')">

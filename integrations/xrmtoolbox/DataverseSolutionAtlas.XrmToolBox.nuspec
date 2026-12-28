@@ -7,6 +7,8 @@
     <authors>Chamara Iresh</authors>
     <owners>Chamara</owners>
     <projectUrl>https://github.com/chamarairesh1982/dataverse-solution-atlas</projectUrl>
+    <repository type="git" url="https://github.com/chamarairesh1982/dataverse-solution-atlas.git" />
+    <readme>docs\README.md</readme>
     <license type="expression">MIT</license>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <summary>Citation-first Dynamics 365 &amp; Dataverse Solution Knowledge Graph, Blast-Radius Explorer, Nested .msapp Analyzer &amp; 20-Rule ALM Auditor.</summary>
@@ -15,10 +17,13 @@
     <copyright>Copyright (c) 2026 Chamara Iresh</copyright>
     <tags>XrmToolBox Plugins Dataverse Dynamics365 PowerPlatform ALM BlastRadius KnowledgeGraph CanvasApps</tags>
     <dependencies>
-      <dependency id="XrmToolBox" version="1.2025.7.71" />
+      <group targetFramework=".NETFramework4.8">
+        <dependency id="XrmToolBox" version="1.2025.7.71" />
+      </group>
     </dependencies>
   </metadata>
   <files>
+    <file src="README.md" target="docs\" />
     <file src="bin\Release\net48\DataverseSolutionAtlas.XrmToolBox.dll" target="lib\net48\Plugins" />
     <file src="bin\Release\net48\wwwroot\**\*.*" target="lib\net48\Plugins\wwwroot" />
   </files>
