@@ -8,18 +8,18 @@
 **Citation-first Microsoft Dynamics 365 & Power Platform Solution Knowledge Graph, Blast-Radius Explorer, 20-Rule ALM Risk Auditor, XrmToolBox & VS Code Extension, and Read-Only MCP Server.**
 
 - **Live Web Explorer (Firebase Hosting):** https://dataverse-solution-atlas.web.app/
-- **Visual Studio Code Extension:** https://marketplace.visualstudio.com/items?itemName=ChamaraIresh.dataverse-solution-atlas-vscode
-- **XrmToolBox Plugin (NuGet.org):** https://www.nuget.org/packages/DataverseSolutionAtlas.XrmToolBox
+- **Visual Studio Code Extension (Marketplace):** https://marketplace.visualstudio.com/items?itemName=ChamaraIresh.dataverse-solution-atlas-vscode (`code --install-extension ChamaraIresh.dataverse-solution-atlas-vscode`)
+- **XrmToolBox Plugin (NuGet.org):** https://www.nuget.org/packages/DataverseSolutionAtlas.XrmToolBox *(XrmToolBox Tool Library registration in progress)*
 - **Public Remote HTTP MCP (Cloudflare Workers):** `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp` ([Health Check](https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/healthz))
-- **Documentation Wiki & Usage Handbook:** [`docs/wiki/Home.md`](docs/wiki/Home.md) — Browser Guide, CLI & Live Connector, 19 Rules & Custom Policies, CI/CD (SARIF & Azure DevOps), MCP & AI Agents, and Microsoft CoE Benchmarks
-- **Repository:** https://github.com/chamarairesh1982/dataverse-solution-atlas
+- **Documentation Wiki & Usage Handbook:** [`docs/wiki/Home.md`](docs/wiki/Home.md) — Browser Guide, CLI & Live Connector, 20 Rules & Custom Policies, CI/CD (SARIF & Azure DevOps), MCP & AI Agents, Microsoft CoE Benchmarks, and XrmToolBox / VS Code Distribution
+- **Repository & Releases:** https://github.com/chamarairesh1982/dataverse-solution-atlas ([Latest Release](https://github.com/chamarairesh1982/dataverse-solution-atlas/releases/latest))
 - **Browser-Local Privacy:** Open the hosted explorer to inspect the built-in `ContosoSalesGovernance` sample, or **drag and drop any exported `MySolution.zip`** (or multiple `.zip` files for portfolio collision checks), pick an unpacked solution folder (`📁 Folder`), or load `atlas.json` **100% client-side in your browser** (native `DecompressionStream` — zero server upload).
 
 Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse solution (`pac solution unpack` / SolutionPackager layout) or exported Solution `.zip` into a deterministic, SHA-256-verified dependency graph where **every edge and every risk finding carries an exact `file:line` receipt**, visibly separating **declared metadata** from **static code references**.
 
 ---
 
-## What It Detects & Maps (v1.4.0)
+## What It Detects & Maps (v1.4.2)
 
 - **18 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges & `Formulas/*.xaml` calculated formula annotations), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules (including Microsoft `ClientActivities` XAML), Model-Driven App Modules, Canvas Apps, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
 - **Direct `.zip` & Unpacked Folder Support (Browser + CLI + GitHub Action):** Drop raw `make.powerapps.com` `.zip` exports (single or multi-solution portfolio) 100% browser-locally, run `node src/cli.mjs build --source ./MySolution.zip` directly with zero `pac solution unpack`, OR pull live read-only org metadata via `node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName>`.

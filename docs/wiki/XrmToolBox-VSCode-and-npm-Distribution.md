@@ -1,8 +1,20 @@
 # 7. XrmToolBox Plugin, VS Code Extension & npm Distribution
 
-**Dataverse Solution Atlas (`v1.4.0`)** uses a **single zero-dependency core engine** to power every Dynamics 365 & Power Platform distribution channel: Web Explorer, CLI/npm, XrmToolBox (WebView2), VS Code Extension, GitHub Actions, and Read-Only MCP.
+**Dataverse Solution Atlas (`v1.4.2`)** uses a **single zero-dependency core engine** to power every Dynamics 365 & Power Platform distribution channel: Web Explorer, CLI/npm, XrmToolBox (WebView2), VS Code Extension, GitHub Actions, and Read-Only MCP.
 
 [← Back to Wiki Home](Home.md)
+
+---
+
+## Live Official Distribution Channels
+
+| Channel | Live Listing / Install Command |
+| --- | --- |
+| **Visual Studio Code Marketplace** | https://marketplace.visualstudio.com/items?itemName=ChamaraIresh.dataverse-solution-atlas-vscode <br> `code --install-extension ChamaraIresh.dataverse-solution-atlas-vscode` |
+| **NuGet.org (XrmToolBox Plugin)** | https://www.nuget.org/packages/DataverseSolutionAtlas.XrmToolBox <br> *(XrmToolBox Tool Library listing pending final review)* |
+| **Web Explorer (Firebase Hosting)** | https://dataverse-solution-atlas.web.app/ |
+| **Remote HTTP MCP (Cloudflare Workers)** | `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp` |
+| **GitHub Releases (Direct `.nupkg` / `.vsix` / `.tgz`)** | https://github.com/chamarairesh1982/dataverse-solution-atlas/releases/latest |
 
 ---
 
@@ -27,18 +39,29 @@ dotnet build integrations/xrmtoolbox/DataverseSolutionAtlas.XrmToolBox.csproj -c
 # %APPDATA%\MscrmTools\XrmToolBox\Plugins\
 ```
 
-### Publish to XrmToolBox Tool Library (NuGet.org)
+### Automated Passwordless Publishing (OIDC Trusted Publishing)
+
+Every GitHub Release automatically runs [`.github/workflows/publish-packages.yml`](../../.github/workflows/publish-packages.yml) to build, run all 23 test suites, and publish with **zero stored API keys or PATs**:
+- **NuGet.org (`Chamara`):** Uses `NuGet/login@v1` (OIDC) → `dotnet nuget push ... --skip-duplicate`
+- **Visual Studio Code Marketplace (`ChamaraIresh`):** Uses `npx -y @vscode/vsce publish --packagePath ... --oidc --skip-duplicate`
+
+Manual local pack command (optional):
 
 ```powershell
-nuget pack integrations/xrmtoolbox/DataverseSolutionAtlas.XrmToolBox.nuspec -OutputDirectory ./nupkg
-nuget push ./nupkg/DataverseSolutionAtlas.XrmToolBox.1.4.0.nupkg <NUGET_API_KEY> -Source https://api.nuget.org/v3/index.json
+dotnet pack integrations/xrmtoolbox/DataverseSolutionAtlas.XrmToolBox.csproj -c Release -p:NuspecFile=DataverseSolutionAtlas.XrmToolBox.nuspec -o ./release-packages
 ```
 
 ---
 
 ## 2. VS Code Extension (`integrations/vscode-extension/`)
 
-Right-click any Dynamics 365 `.zip` export or unpacked solution folder (`pac solution unpack`) in VS Code Explorer and select **"Dataverse Solution Atlas: Inspect Solution Graph & 20 ALM Rules"** to launch the offline Webview Explorer inside VS Code.
+Install directly from Visual Studio Code Marketplace:
+
+```sh
+code --install-extension ChamaraIresh.dataverse-solution-atlas-vscode
+```
+
+Or open the Extensions sidebar in VS Code and search **`Dataverse Solution Atlas`**. Right-click any Dynamics 365 `.zip` export or unpacked solution folder (`pac solution unpack`) in VS Code Explorer and select **"Dataverse Solution Atlas: Inspect Solution Graph & 20 ALM Rules"** to launch the offline Webview Explorer inside VS Code.
 
 ```sh
 # Sync offline assets into integrations/vscode-extension/media/ and package .vsix
