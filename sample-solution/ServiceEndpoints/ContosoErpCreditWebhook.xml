@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ServiceEndpoint ServiceEndpointId="{e9012345-1122-4333-8444-5566778899aa}" Name="Contoso ERP Credit Webhook">
+  <Contract>8</Contract>
+  <Url>https://contoso-dev.crm4.dynamics.com/webhooks/credit-events</Url>
+  <AuthType>4</AuthType>
+  <Description>Outbound Dataverse Webhook triggered on Account credit updates.</Description>
+</ServiceEndpoint>

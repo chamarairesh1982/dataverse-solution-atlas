@@ -1,0 +1,58 @@
+# Azure DevOps Pipeline Template — Dynamics 365 / Power Platform ALM Gate
+# Pairs Microsoft Power Platform Build Tools with Dataverse Solution Atlas (zero npm dependencies).
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  solutionZipPath: '$(Build.SourcesDirectory)/solutions/MySolution.zip'
+  unpackedDir: '$(Build.ArtifactStagingDirectory)/unpacked-solution'
+  atlasOutDir: '$(Build.ArtifactStagingDirectory)/dataverse-atlas'
+
+steps:
+  - task: NodeTool@0
+    displayName: 'Use Node.js 22'
+    inputs:
+      versionSpec: '22.x'
+
+  # Optional: If your repo stores a zipped solution, unpack with Power Platform Build Tools first.
+  # If your repo already stores an unpacked solution folder, point unpackedDir directly to it.
+  - task: PowerPlatformToolInstaller@2
+    displayName: 'Install Power Platform Build Tools'
+    condition: eq(variables['usePowerPlatformUnpack'], 'true')
+
+  - task: PowerPlatformUnpackSolution@2
+    displayName: 'Unpack Dataverse Solution'
+    condition: eq(variables['usePowerPlatformUnpack'], 'true')
+    inputs:
+      SolutionInputFile: '$(solutionZipPath)'
+      SolutionTargetFolder: '$(unpackedDir)'
+      SolutionType: 'Both'
+
+  - script: |
+      git clone --depth 1 https://github.com/chamarairesh1982/dataverse-solution-atlas.git "$(Agent.TempDirectory)/dataverse-solution-atlas"
+      mkdir -p "$(atlasOutDir)"
+      node "$(Agent.TempDirectory)/dataverse-solution-atlas/src/cli.mjs" build --source "$(unpackedDir)" --out "$(atlasOutDir)"
+      node "$(Agent.TempDirectory)/dataverse-solution-atlas/src/cli.mjs" report --atlas "$(atlasOutDir)/atlas.json" --format md > "$(atlasOutDir)/cab-audit.md"
+      node "$(Agent.TempDirectory)/dataverse-solution-atlas/src/cli.mjs" report --atlas "$(atlasOutDir)/atlas.json" --format csv > "$(atlasOutDir)/alm-risks.csv"
+    displayName: 'Build Dataverse Solution Atlas & CAB Reports'
+
+  - task: PublishBuildArtifacts@1
+    displayName: 'Publish Atlas JSON & CAB Audit Artifacts'
+    inputs:
+      PathtoPublish: '$(atlasOutDir)'
+      ArtifactName: 'dataverse-solution-atlas'
+
+  - script: |
+      node "$(Agent.TempDirectory)/dataverse-solution-atlas/src/cli.mjs" audit --atlas "$(atlasOutDir)/atlas.json" --fail-on critical
+    displayName: 'Enforce ALM Quality Gate (Fail on Critical Findings)'

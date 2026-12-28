@@ -1,0 +1,52 @@
+name: 'Dataverse Solution Atlas ALM Gate'
+description: 'Build a citation-pinned Dynamics 365 / Dataverse dependency graph, run 18 ALM & anti-pattern checks, and export an executive CAB Markdown/CSV audit report.'
+author: 'Chamara Iresh'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  solution-path:
+    description: 'Path to the unpacked Dynamics 365 / Power Platform solution directory'
+    required: true
+  out-dir:
+    description: 'Output directory for atlas.json, manifest.json, and CAB reports'
+    required: false
+    default: './dataverse-atlas-out'
+  fail-on:
+    description: 'Minimum risk severity to fail the build (critical, high, medium, or none)'
+    required: false
+    default: 'critical'
+
+outputs:
+  atlas-path:
+    description: 'Path to the generated SHA-256-verified atlas.json'
+    value: ${{ steps.run-atlas.outputs.atlas_path }}
+  report-md-path:
+    description: 'Path to the generated Markdown CAB audit report'
+    value: ${{ steps.run-atlas.outputs.report_md }}
+  report-csv-path:
+    description: 'Path to the generated CSV risk ledger'
+    value: ${{ steps.run-atlas.outputs.report_csv }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - id: run-atlas
+      shell: bash
+      run: |
+        mkdir -p "${{ inputs.out-dir }}"
+        node "${{ github.action_path }}/src/cli.mjs" build --source "${{ inputs.solution-path }}" --out "${{ inputs.out-dir }}"
+        node "${{ github.action_path }}/src/cli.mjs" report --atlas "${{ inputs.out-dir }}/atlas.json" --format md > "${{ inputs.out-dir }}/cab-audit.md"
+        node "${{ github.action_path }}/src/cli.mjs" report --atlas "${{ inputs.out-dir }}/atlas.json" --format csv > "${{ inputs.out-dir }}/alm-risks.csv"
+        cat "${{ inputs.out-dir }}/cab-audit.md" >> "$GITHUB_STEP_SUMMARY"
+        echo "atlas_path=${{ inputs.out-dir }}/atlas.json" >> "$GITHUB_OUTPUT"
+        echo "report_md=${{ inputs.out-dir }}/cab-audit.md" >> "$GITHUB_OUTPUT"
+        echo "report_csv=${{ inputs.out-dir }}/alm-risks.csv" >> "$GITHUB_OUTPUT"
+        if [ "${{ inputs.fail-on }}" != "none" ]; then
+          node "${{ github.action_path }}/src/cli.mjs" audit --atlas "${{ inputs.out-dir }}/atlas.json" --fail-on "${{ inputs.fail-on }}"
+        fi

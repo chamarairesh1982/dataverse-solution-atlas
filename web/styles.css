@@ -24,9 +24,13 @@
   --type-ribbon_command: #fb923c;
   --type-pcf_control: #facc15;
   --type-business_rule: #fb7185;
+  --type-app_module: #60a5fa;
+  --type-power_page: #f472b6;
   --type-bpf: #22d3ee;
   --type-custom_api: #818cf8;
   --type-env_var: #2dd4bf;
+  --type-connection_reference: #14b8a6;
+  --type-service_endpoint: #f97316;
   --type-security_role: #f472b6;
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -58,9 +62,13 @@
   --type-ribbon_command: #ea580c;
   --type-pcf_control: #ca8a04;
   --type-business_rule: #e11d48;
+  --type-app_module: #2563eb;
+  --type-power_page: #db2777;
   --type-bpf: #0891b2;
   --type-custom_api: #4f46e5;
   --type-env_var: #0d9488;
+  --type-connection_reference: #0f766e;
+  --type-service_endpoint: #ea580c;
   --type-security_role: #db2777;
 }
 
@@ -783,4 +791,22 @@ body {
   .workspace { grid-template-columns: 1fr; }
   .sidebar, .dossier { border: none; border-bottom: 1px solid var(--border); max-height: none; }
   .graph-stage { min-height: 28rem; }
+}
+
+@media print {
+  :root, :root[data-theme="dark"] {
+    --bg: #ffffff;
+    --bg-elev: #ffffff;
+    --bg-card: #f8fafc;
+    --bg-code: #f1f5f9;
+    --ink: #0f172a;
+    --muted: #334155;
+    --border: #cbd5e1;
+  }
+  body { height: auto; overflow: visible; background: #fff; color: #0f172a; }
+  .sidebar, .dossier, .topbar-search, .view-tabs, .icon-btn, .no-print, .jump-node, .canvas-toolbar {
+    display: none !important;
+  }
+  .workspace { display: block; }
+  .risk-card { break-inside: avoid; page-break-inside: avoid; }
 }

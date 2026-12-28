@@ -7,6 +7,7 @@
 import { extractZipTextFiles } from './lib/zip-reader.mjs';
 import { buildSolutionAtlasFromFiles } from './lib/build-graph-core.mjs';
 import { diffAtlases } from './lib/diff-atlas.mjs';
+import { exportAuditCsv, exportAuditMarkdown } from './lib/report-export.mjs';
 
 (function () {
   const TYPE_META = {
@@ -14,6 +15,8 @@ import { diffAtlases } from './lib/diff-atlas.mjs';
     ribbon_command: { label: 'Ribbon Commands', lane: 0, colorVar: '--type-ribbon_command' },
     pcf_control: { label: 'PCF Controls', lane: 0, colorVar: '--type-pcf_control' },
     business_rule: { label: 'Business Rules', lane: 0, colorVar: '--type-business_rule' },
+    app_module: { label: 'App Modules', lane: 0, colorVar: '--type-app_module' },
+    power_page: { label: 'Power Pages', lane: 0, colorVar: '--type-power_page' },
     table: { label: 'Tables', lane: 1, colorVar: '--type-table' },
     field: { label: 'Columns', lane: 1, colorVar: '--type-field' },
     plugin_step: { label: 'Plugin Steps', lane: 2, colorVar: '--type-plugin_step' },
@@ -22,6 +25,8 @@ import { diffAtlases } from './lib/diff-atlas.mjs';
     cloud_flow: { label: 'Cloud Flows', lane: 3, colorVar: '--type-cloud_flow' },
     bpf: { label: 'BPFs', lane: 3, colorVar: '--type-bpf' },
     env_var: { label: 'Env Vars', lane: 4, colorVar: '--type-env_var' },
+    connection_reference: { label: 'Connection Refs', lane: 4, colorVar: '--type-connection_reference' },
+    service_endpoint: { label: 'Webhooks / Endpoints', lane: 4, colorVar: '--type-service_endpoint' },
     security_role: { label: 'Security Roles', lane: 4, colorVar: '--type-security_role' },
   };
 
@@ -714,7 +719,7 @@ import { diffAtlases } from './lib/diff-atlas.mjs';
       if (!fileList.length) return;
       try {
         const fileMap = new Map();
-        const textExts = ['.xml', '.xaml', '.json', '.cs', '.js', '.ts'];
+        const textExts = ['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html'];
         for (const f of fileList) {
           const rel = (f.webkitRelativePath || f.name).replace(/^[^/]+\//, '');
           const isText = textExts.some((ext) => rel.toLowerCase().endsWith(ext));
@@ -823,6 +828,35 @@ import { diffAtlases } from './lib/diff-atlas.mjs';
         renderRisks();
       });
     });
+
+    function triggerDownload(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    $('#export-csv-btn')?.addEventListener('click', () => {
+      if (!state.atlas) return;
+      triggerDownload(
+        `${state.atlas.solution.uniqueName || 'solution'}-alm-risks.csv`,
+        exportAuditCsv(state.atlas),
+        'text/csv;charset=utf-8'
+      );
+    });
+
+    $('#export-md-btn')?.addEventListener('click', () => {
+      if (!state.atlas) return;
+      triggerDownload(
+        `${state.atlas.solution.uniqueName || 'solution'}-cab-audit.md`,
+        exportAuditMarkdown(state.atlas),
+        'text/markdown;charset=utf-8'
+      );
+    });
+
+    $('#print-cab-btn')?.addEventListener('click', () => window.print());
 
     // Pan & Zoom
     const stage = $('#graph-stage');

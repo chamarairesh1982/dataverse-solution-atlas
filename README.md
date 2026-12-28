@@ -11,14 +11,15 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 
 ---
 
-## What It Detects & Maps (v0.3)
+## What It Detects & Maps (v0.4)
 
-- **13 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, and Security Roles.
-- **Browser ZIP Drop, Visual Diff Tab & PR Commenter:** Drag-and-drop `MySolution.zip` in the browser, compare two snapshots visually in the **Diff** tab, or run `node scripts/pr-comment.mjs --base v1.json --target v2.json` to post an ALM & Blast-Radius Markdown summary on Pull Requests.
-- **15 Citation-Pinned Dynamics 365 ALM & Anti-Pattern Rules:**
+- **17 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules, Model-Driven App Modules, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
+- **Raw `make.powerapps.com` `.zip` + `pac solution unpack` Support:** Drop either an exported Power Apps Maker Portal `.zip` (root `solution.xml` + monolithic `customizations.xml`) or an unpacked solution folder directly onto https://dataverse-solution-atlas.web.app/.
+- **Executive CAB Sign-Off Reports + CI/CD Gates:** Export Markdown checklists & CSV risk ledgers (`⬇ CSV`, `⬇ Markdown`, `🖨 Print A4 CAB`, or `node src/cli.mjs report --format md|csv`), use the drop-in Composite GitHub Action ([`action.yml`](action.yml)), or drop [`templates/azure-pipelines-alm-gate.yml`](templates/azure-pipelines-alm-gate.yml) into Azure DevOps.
+- **18 Citation-Pinned Dynamics 365 & Power Platform ALM / Security Rules:**
   1. `UNFILTERED_UPDATE_PLUGIN` *(Critical)* — `Update` plugin step with empty/missing `FilteringAttributes`
   2. `SYNC_HTTP_IN_PLUGIN` *(Critical)* — `HttpClient` / `WebClient` inside a synchronous plugin
-  3. `HARDCODED_ENVIRONMENT_URL` *(Critical)* — Hardcoded `.crm*.dynamics.com` URL in C#, JS, or Power Automate Flow
+  3. `HARDCODED_ENVIRONMENT_URL` *(Critical)* — Hardcoded `.crm*.dynamics.com` URL in C#, JS, Power Automate Flow, or Service Endpoint Webhook
   4. `FLOW_INFINITE_LOOP_RISK` *(Critical)* — Power Automate Cloud Flow triggers on `Update` of a table and writes back to the same table without filtering attributes or trigger conditions
   5. `COLUMNSET_ALL_COLUMNS` *(High)* — `new ColumnSet(true)` in C# plugin
   6. `RETRIEVEMULTIPLE_NO_TOPCOUNT` *(High)* — `QueryExpression` without `TopCount` or `PageInfo`
@@ -26,11 +27,14 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
   8. `HARDCODED_GUID` *(High)* — Raw record GUID literals embedded in C# or Form JS
   9. `UNFILTERED_DATAVERSE_FLOW_TRIGGER` *(High)* — Power Automate Dataverse trigger missing `filteringattributes`
   10. `RIBBON_ORPHAN_WEBRESOURCE` *(High)* — `RibbonDiffXml` command invoking a `$webresource:` JS file missing from the solution
-  11. `DEPRECATED_XRM_PAGE` *(Medium)* — Legacy `Xrm.Page` client API in WebResource JS (ignoring comments)
-  12. `CUSTOM_API_MISSING_PLUGIN_TYPE` *(Medium)* — Custom API declared without a mapped `IPlugin` implementation in the solution
-  13. `SECURITY_ROLE_GLOBAL_DELETE` *(Medium)* — Security Role grants Organization-wide (`Global`) Delete privilege
-  14. `MISSING_PUBLISHER_PREFIX` *(Medium)* — Custom table, column, or Environment Variable doesn't match the Solution publisher prefix (e.g., leftover `new_`)
-  15. `BUSINESS_RULE_JS_CONFLICT` *(Medium)* — Business Rule and client JS WebResource both target the same column
+  11. `FLOW_UNMANAGED_CONNECTION_REF` *(High)* — Cloud Flow binds to a Connection Reference missing from the solution package
+  12. `POWER_PAGES_FETCHXML_NO_COUNT` *(High)* — Power Pages Liquid `{% fetchxml %}` query missing `count`/`top` limit
+  13. `POWER_PAGES_LIQUID_UNESCAPED_OUTPUT` *(High)* — Power Pages Liquid template outputs `request.params[...]` without `| escape` (XSS risk)
+  14. `DEPRECATED_XRM_PAGE` *(Medium)* — Legacy `Xrm.Page` client API in WebResource JS (ignoring comments)
+  15. `CUSTOM_API_MISSING_PLUGIN_TYPE` *(Medium)* — Custom API declared without a mapped `IPlugin` implementation in the solution
+  16. `SECURITY_ROLE_GLOBAL_DELETE` *(Medium)* — Security Role grants Organization-wide (`Global`) Delete privilege
+  17. `MISSING_PUBLISHER_PREFIX` *(Medium)* — Custom table, column, Connection Reference, or Environment Variable doesn't match the Solution publisher prefix (e.g., leftover `new_`)
+  18. `BUSINESS_RULE_JS_CONFLICT` *(Medium)* — Business Rule and client JS WebResource both target the same column
 - **Zero-Dependency Read-Only MCP (8 Tools):** Local stdio (`src/mcp-server.mjs`), local Streamable HTTP (`src/mcp-http.mjs`), Cloudflare Worker remote HTTP (`worker/mcp-worker.mjs`), and reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
 
 ---
@@ -61,6 +65,19 @@ npx -y firebase-tools@latest deploy --only hosting --project dataverse-solution-
 cd worker
 npx wrangler deploy
 ```
+
+### Drop-In GitHub Action & Azure DevOps ALM Gate
+
+Add Dataverse Solution Atlas directly to any Dynamics 365 repository:
+
+```yaml
+- uses: chamarairesh1982/dataverse-solution-atlas@main
+  with:
+    solution-path: ./unpacked-solution
+    fail-on: critical
+```
+
+For **Azure DevOps** teams using Microsoft Power Platform Build Tools, copy [`templates/azure-pipelines-alm-gate.yml`](templates/azure-pipelines-alm-gate.yml).
 
 ### Automated GitHub Actions CI, PR Previews & Auto-Deploy
 

@@ -12,6 +12,7 @@ import { buildSolutionAtlas, writeSolutionAtlas } from '../src/parser/build-grap
 import { buildSolutionAtlasFromFiles } from '../src/parser/build-graph-core.mjs';
 import { extractZipTextFiles } from '../src/parser/zip-reader.mjs';
 import { diffAtlases } from '../src/parser/diff-atlas.mjs';
+import { exportAuditCsv, exportAuditMarkdown } from '../src/parser/report-export.mjs';
 import { formatPrCommentMarkdown } from '../scripts/pr-comment.mjs';
 import { createAtlasEngine } from '../src/engine.mjs';
 import { startStdioServer } from '../src/mcp-server.mjs';
@@ -45,6 +46,10 @@ test('builds deterministic atlas with SHA-256 manifest and complete receipts', (
   assert.equal(r1.atlas.stats.typeCounts.ribbon_command, 2);
   assert.equal(r1.atlas.stats.typeCounts.pcf_control, 1);
   assert.equal(r1.atlas.stats.typeCounts.business_rule, 1);
+  assert.equal(r1.atlas.stats.typeCounts.app_module, 1);
+  assert.equal(r1.atlas.stats.typeCounts.power_page, 1);
+  assert.equal(r1.atlas.stats.typeCounts.connection_reference, 1);
+  assert.equal(r1.atlas.stats.typeCounts.service_endpoint, 1);
   assert.equal(r1.atlas.stats.typeCounts.web_resource, 2);
   assert.equal(r1.atlas.stats.typeCounts.env_var, 1);
   assert.equal(r1.atlas.stats.typeCounts.security_role, 1);
@@ -80,6 +85,9 @@ test('detects all 8 Dynamics 365 ALM and anti-pattern rules without false positi
     'SECURITY_ROLE_GLOBAL_DELETE',
     'MISSING_PUBLISHER_PREFIX',
     'BUSINESS_RULE_JS_CONFLICT',
+    'FLOW_UNMANAGED_CONNECTION_REF',
+    'POWER_PAGES_FETCHXML_NO_COUNT',
+    'POWER_PAGES_LIQUID_UNESCAPED_OUTPUT',
   ];
 
   for (const rule of expectedRules) {
@@ -114,6 +122,8 @@ test('traces field usage and blast radius accurately across plugins, flows, and 
   assert.ok(types.has('cloud_flow'), 'Should detect Power Automate expression reference');
   assert.ok(types.has('bpf'), 'Should detect Business Process Flow stage field');
   assert.ok(types.has('pcf_control'), 'Should detect PCF bound column');
+  assert.ok(types.has('business_rule'), 'Should detect Business Rule target column');
+  assert.ok(types.has('power_page'), 'Should detect Power Pages FetchXML column');
   assert.ok(types.has('web_resource'), 'Should detect form JS getAttribute');
 
   const blast = engine.callTool('analyze_blast_radius', {
@@ -121,11 +131,11 @@ test('traces field usage and blast radius accurately across plugins, flows, and 
     maxDepth: 2,
   });
   assert.equal(blast.found, true);
-  assert.ok(blast.impactedCount >= 4);
-  // Should not pull unrelated sibling columns of opportunity via contains_field
+  assert.ok(blast.impactedCount >= 7);
+  // Should not spill into unrelated columns via contains_field
   assert.ok(
-    !blast.impactedNodes.some((n) => n.id === 'field:opportunity.name'),
-    'Field blast radius should not spill into unrelated sibling fields'
+    !blast.impactedNodes.some((n) => n.id === 'field:account.new_legacyflag'),
+    'Field blast radius should not spill into unrelated columns'
   );
 
   // Honest scope refusal on missing component
@@ -327,4 +337,59 @@ test('zero-dependency browser ZIP reader parses deflated Solution.zip and format
   const md = formatPrCommentMarkdown(diff);
   assert.ok(md.includes('Dataverse Solution Atlas'));
   assert.ok(md.includes('ALM Readiness Score'));
+
+  // Test CSV and Executive CAB Markdown exports
+  const fullAtlas = buildSolutionAtlas(SAMPLE_DIR);
+  const csv = exportAuditCsv(fullAtlas);
+  assert.ok(csv.startsWith('Severity,RuleId,Category,'));
+  assert.ok(csv.includes('POWER_PAGES_LIQUID_UNESCAPED_OUTPUT'));
+  const cabMd = exportAuditMarkdown(fullAtlas);
+  assert.ok(cabMd.includes('Executive ALM Audit & CAB Sign-Off Report'));
+  assert.ok(cabMd.includes('FLOW_UNMANAGED_CONNECTION_REF'));
+});
+
+test('parses raw make.powerapps.com monolithic customizations.xml ZIP export directly', async () => {
+  const monolithXml = `<?xml version="1.0" encoding="utf-8"?>
+<ImportExportXml>
+  <Entities>
+    <Entity>
+      <Name LocalizedName="Case">incident</Name>
+      <EntityInfo><entity Name="incident"><attributes>
+        <attribute PhysicalName="title"><Type>nvarchar</Type><LogicalName>title</LogicalName></attribute>
+      </attributes></entity></EntityInfo>
+    </Entity>
+  </Entities>
+  <SdkMessageProcessingSteps>
+    <SdkMessageProcessingStep Name="CaseUpdatePlugin: Update of incident">
+      <PluginTypeName>Contoso.CaseUpdatePlugin</PluginTypeName>
+      <PrimaryEntity>incident</PrimaryEntity>
+      <SdkMessageName>Update</SdkMessageName>
+      <Stage>40</Stage>
+      <Mode>0</Mode>
+      <FilteringAttributes></FilteringAttributes>
+    </SdkMessageProcessingStep>
+  </SdkMessageProcessingSteps>
+  <Roles>
+    <Role name="Case Manager"><RolePrivileges><RolePrivilege name="prvDeleteincident" level="Global" /></RolePrivileges></Role>
+  </Roles>
+  <connectionreferences>
+    <connectionreference connectionreferencelogicalname="contoso_dataverse_ref">
+      <connectionreferencedisplayname>Dataverse Ref</connectionreferencedisplayname>
+    </connectionreference>
+  </connectionreferences>
+</ImportExportXml>`;
+
+  const zipBuf = createTestZip([
+    ['solution.xml', fs.readFileSync(path.join(SAMPLE_DIR, 'Other/Solution.xml'), 'utf8')],
+    ['customizations.xml', monolithXml],
+  ]);
+  const extracted = await extractZipTextFiles(zipBuf.buffer.slice(zipBuf.byteOffset, zipBuf.byteOffset + zipBuf.byteLength));
+  const atlas = buildSolutionAtlasFromFiles(extracted, 'MakerPortalExport');
+
+  assert.ok(atlas.nodes.some((n) => n.id === 'table:incident'));
+  assert.ok(atlas.nodes.some((n) => n.type === 'plugin_step'));
+  assert.ok(atlas.nodes.some((n) => n.type === 'security_role'));
+  assert.ok(atlas.nodes.some((n) => n.type === 'connection_reference'));
+  assert.ok(atlas.risks.some((r) => r.ruleId === 'UNFILTERED_UPDATE_PLUGIN'));
+  assert.ok(atlas.risks.some((r) => r.ruleId === 'SECURITY_ROLE_GLOBAL_DELETE'));
 });

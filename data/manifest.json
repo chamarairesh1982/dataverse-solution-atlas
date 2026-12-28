@@ -1,39 +1,43 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "solutionUniqueName": "ContosoSalesGovernance",
   "solutionVersion": "1.4.2.0",
   "atlas": {
     "file": "atlas.json",
-    "bytes": 119398,
-    "sha256": "63cf67b98aa2faa0924960483833c7ef9c48139c68e88dcced748440fcbb2873"
+    "bytes": 131804,
+    "sha256": "20ba656ebe9552e4c680aa207fa75c91ae1d48070a40cd1076b477da82bde8fe"
   },
   "stats": {
-    "sourceFilesScanned": 23,
-    "nodeCount": 39,
-    "edgeCount": 103,
+    "sourceFilesScanned": 27,
+    "nodeCount": 43,
+    "edgeCount": 111,
     "typeCounts": {
+      "app_module": 1,
       "bpf": 1,
       "business_rule": 1,
       "cloud_flow": 2,
+      "connection_reference": 1,
       "custom_api": 2,
       "env_var": 1,
       "field": 16,
       "pcf_control": 1,
       "plugin_code": 4,
       "plugin_step": 3,
+      "power_page": 1,
       "ribbon_command": 2,
       "security_role": 1,
+      "service_endpoint": 1,
       "table": 3,
       "web_resource": 2
     },
     "evidenceCounts": {
-      "declared": 66,
-      "static_ref": 37
+      "declared": 69,
+      "static_ref": 42
     },
     "riskSummary": {
-      "total": 19,
-      "critical": 5,
-      "high": 8,
+      "total": 23,
+      "critical": 6,
+      "high": 11,
       "medium": 6,
       "almReadinessScore": 0,
       "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",

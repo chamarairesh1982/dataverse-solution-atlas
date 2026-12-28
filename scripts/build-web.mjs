@@ -38,6 +38,7 @@ const BROWSER_MODULES = [
   'build-graph-core.mjs',
   'diff-atlas.mjs',
   'zip-reader.mjs',
+  'report-export.mjs',
 ];
 for (const mod of BROWSER_MODULES) {
   fs.copyFileSync(path.join(PARSER_DIR, mod), path.join(DIST_LIB, mod));

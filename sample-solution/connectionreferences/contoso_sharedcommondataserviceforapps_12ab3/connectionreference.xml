@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<connectionreference connectionreferencelogicalname="contoso_sharedcommondataserviceforapps_12ab3">
+  <connectionreferencedisplayname>Contoso Dataverse Governance Connection</connectionreferencedisplayname>
+  <connectorid>/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps</connectorid>
+  <iscustomizable>1</iscustomizable>
+  <statecode>0</statecode>
+</connectionreference>

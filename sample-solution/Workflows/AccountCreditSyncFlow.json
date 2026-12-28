@@ -5,7 +5,8 @@
     "state": "Activated",
     "connectionReferences": {
       "shared_commondataserviceforapps": {
-        "api": { "name": "shared_commondataserviceforapps" }
+        "api": { "name": "shared_commondataserviceforapps" },
+        "connection": { "connectionReferenceLogicalName": "contoso_sharedcommondataserviceforapps_12ab3" }
       }
     },
     "definition": {

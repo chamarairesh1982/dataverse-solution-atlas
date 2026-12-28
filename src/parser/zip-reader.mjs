@@ -4,7 +4,7 @@
  * Parses Power Platform Solution `.zip` archives 100% client-side in memory.
  */
 
-const TEXT_EXTS = new Set(['.xml', '.xaml', '.json', '.cs', '.js', '.ts']);
+const TEXT_EXTS = new Set(['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html']);
 
 async function inflateRaw(bytes) {
   const ds = new DecompressionStream('deflate-raw');

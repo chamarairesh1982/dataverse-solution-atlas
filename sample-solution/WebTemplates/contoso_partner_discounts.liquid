@@ -1,0 +1,22 @@
+<!-- Power Pages Web Template: Partner Opportunity Discount Portal -->
+<section class="partner-portal">
+  <h1>Discount Requests for {{ request.params['account'] }}</h1>
+  {% fetchxml pending_opps %}
+  <fetch>
+    <entity name="opportunity">
+      <attribute name="name" />
+      <attribute name="discountpercentage" />
+      <attribute name="estimatedvalue" />
+      <attribute name="contoso_approvalstate" />
+      <filter>
+        <condition attribute="discountpercentage" operator="gt" value="15" />
+      </filter>
+    </entity>
+  </fetch>
+  {% endfetchxml %}
+  <ul>
+    {% for item in pending_opps.results.entities %}
+      <li>{{ item.name | escape }} — {{ item.discountpercentage }}%</li>
+    {% endfor %}
+  </ul>
+</section>

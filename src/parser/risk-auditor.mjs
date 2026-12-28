@@ -263,6 +263,66 @@ export function auditParsedSolution(parsed) {
         });
       }
     }
+
+    if (kind === 'power_page') {
+      const matchingNode = [...parsed.nodes.values()].find(
+        (n) => n.type === 'power_page' && n.metadata?.file === relPath
+      );
+      const componentId = matchingNode ? matchingNode.id : `file:${relPath}`;
+
+      // Rule 17: Power Pages FetchXML missing count/top limit
+      const fetchRe = /<fetch\b([^>]*)>/gi;
+      let fm;
+      while ((fm = fetchRe.exec(content)) !== null) {
+        if (!/\b(?:count|top)\s*=/i.test(fm[1] || '')) {
+          addFinding({
+            ruleId: 'POWER_PAGES_FETCHXML_NO_COUNT',
+            title: 'Power Pages Liquid FetchXML query has no count or top limit',
+            severity: 'high',
+            category: 'performance',
+            componentId,
+            summary: 'Unbounded FetchXML inside a public Power Pages Web Template can pull up to 5,000 rows per page request, causing severe portal throttling.',
+            remediation: 'Add explicit count="50" or top="50" pagination attributes to the <fetch> tag.',
+            receipt: makeReceipt(relPath, content, fm.index, 'static_ref'),
+          });
+        }
+      }
+
+      // Rule 18: Power Pages Liquid unescaped request.params output (XSS risk)
+      const liquidParamRe = /\{\{\s*request\.params\[[^\]]+\]\s*\}\}/gi;
+      let lm;
+      while ((lm = liquidParamRe.exec(content)) !== null) {
+        addFinding({
+          ruleId: 'POWER_PAGES_LIQUID_UNESCAPED_OUTPUT',
+          title: 'Unescaped request.params output in Power Pages Liquid template (XSS risk)',
+          severity: 'high',
+          category: 'alm',
+          componentId,
+          summary: `Liquid expression "${lm[0]}" outputs query-string input directly into HTML without escaping.`,
+          remediation: 'Apply the Liquid `| escape` filter, e.g. `{{ request.params["account"] | escape }}`.',
+          receipt: makeReceipt(relPath, content, lm.index, 'static_ref'),
+        });
+      }
+    }
+
+    if (kind === 'service_endpoint') {
+      const matchingNode = [...parsed.nodes.values()].find(
+        (n) => n.type === 'service_endpoint' && n.metadata?.file === relPath
+      );
+      const componentId = matchingNode ? matchingNode.id : `file:${relPath}`;
+      for (const m of findCodeMatches(content, DYNAMICS_URL_RE)) {
+        addFinding({
+          ruleId: 'HARDCODED_ENVIRONMENT_URL',
+          title: 'Hardcoded Dynamics 365 Dev URL in Service Endpoint / Webhook',
+          severity: 'critical',
+          category: 'alm',
+          componentId,
+          summary: `Service Endpoint hardcodes "${m[0]}", which will misroute webhook traffic after promoting across environments.`,
+          remediation: 'Parameterize Service Endpoint URLs in your deployment settings JSON / Azure DevOps release pipeline.',
+          receipt: makeReceipt(relPath, content, m.index, 'declared'),
+        });
+      }
+    }
   }
 
   // Rule 9: RibbonDiffXml references missing $webresource library
@@ -348,6 +408,20 @@ export function auditParsedSolution(parsed) {
       summary: `Both Business Rule "${cf.ruleName}" and WebResource(s) (${cf.webResources.join(', ')}) manipulate "${cf.fieldId.replace(/^field:/, '')}", creating race conditions on form load/change.`,
       remediation: 'Consolidate client-side UI logic for this column into either a single Business Rule or a single modern formContext script.',
       receipt: cf.receipt,
+    });
+  }
+
+  // Rule 16: Cloud Flow references Connection Reference not packaged in the solution
+  for (const mcr of parsed.missingConnectionRefs || []) {
+    addFinding({
+      ruleId: 'FLOW_UNMANAGED_CONNECTION_REF',
+      title: `Cloud Flow "${mcr.flowName}" references unpackaged Connection Reference (${mcr.missingRef})`,
+      severity: 'high',
+      category: 'alm',
+      componentId: mcr.flowId,
+      summary: `Flow binds to connectionReferenceLogicalName "${mcr.missingRef}", which is missing from this solution's connectionreferences/ definitions and will cause missing-dependency import failures in Test/Prod.`,
+      remediation: 'Add the Connection Reference component into the Power Platform solution and include it in deploymentSettings.json.',
+      receipt: mcr.receipt,
     });
   }
 

@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 3,
-  "generator": "dataverse-solution-atlas/0.3.0",
+  "schemaVersion": 4,
+  "generator": "dataverse-solution-atlas/0.4.0",
   "solution": {
     "uniqueName": "ContosoSalesGovernance",
     "displayName": "Contoso Sales Governance & Discount Control",
@@ -12,32 +12,36 @@
     "sourceFile": "Other/Solution.xml"
   },
   "stats": {
-    "sourceFilesScanned": 23,
-    "nodeCount": 39,
-    "edgeCount": 103,
+    "sourceFilesScanned": 27,
+    "nodeCount": 43,
+    "edgeCount": 111,
     "typeCounts": {
+      "app_module": 1,
       "bpf": 1,
       "business_rule": 1,
       "cloud_flow": 2,
+      "connection_reference": 1,
       "custom_api": 2,
       "env_var": 1,
       "field": 16,
       "pcf_control": 1,
       "plugin_code": 4,
       "plugin_step": 3,
+      "power_page": 1,
       "ribbon_command": 2,
       "security_role": 1,
+      "service_endpoint": 1,
       "table": 3,
       "web_resource": 2
     },
     "evidenceCounts": {
-      "declared": 66,
-      "static_ref": 37
+      "declared": 69,
+      "static_ref": 42
     },
     "riskSummary": {
-      "total": 19,
-      "critical": 5,
-      "high": 8,
+      "total": 23,
+      "critical": 6,
+      "high": 11,
       "medium": 6,
       "almReadinessScore": 0,
       "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",
@@ -45,6 +49,37 @@
     }
   },
   "nodes": [
+    {
+      "id": "app_module:contoso_salesgovernancehub",
+      "urn": "dataverse:app_module/contoso_salesgovernancehub",
+      "type": "app_module",
+      "name": "contoso_SalesGovernanceHub",
+      "displayName": "Sales Governance Hub (App)",
+      "layer": "client_ui",
+      "metadata": {
+        "uniqueName": "contoso_SalesGovernanceHub",
+        "exposedTables": [
+          "account",
+          "opportunity",
+          "contoso_approvalrequest"
+        ],
+        "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml"
+      },
+      "receipts": [
+        {
+          "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml",
+          "line": 3,
+          "excerpt": "<UniqueName>contoso_SalesGovernanceHub</UniqueName>",
+          "evidenceType": "declared"
+        }
+      ],
+      "metrics": {
+        "inDegree": 0,
+        "outDegree": 3,
+        "riskCount": 0,
+        "directImpactCount": 39
+      }
+    },
     {
       "id": "bpf:contoso_opportunitygovernancebpf",
       "urn": "dataverse:bpf/contoso_opportunitygovernancebpf",
@@ -95,7 +130,7 @@
         "inDegree": 0,
         "outDegree": 9,
         "riskCount": 0,
-        "directImpactCount": 28
+        "directImpactCount": 30
       }
     },
     {
@@ -122,7 +157,7 @@
         "inDegree": 0,
         "outDegree": 4,
         "riskCount": 2,
-        "directImpactCount": 21
+        "directImpactCount": 23
       }
     },
     {
@@ -158,9 +193,9 @@
       ],
       "metrics": {
         "inDegree": 0,
-        "outDegree": 6,
+        "outDegree": 7,
         "riskCount": 0,
-        "directImpactCount": 15
+        "directImpactCount": 17
       }
     },
     {
@@ -194,8 +229,35 @@
       "metrics": {
         "inDegree": 0,
         "outDegree": 9,
-        "riskCount": 3,
-        "directImpactCount": 27
+        "riskCount": 4,
+        "directImpactCount": 29
+      }
+    },
+    {
+      "id": "connection_reference:contoso_sharedcommondataserviceforapps_12ab3",
+      "urn": "dataverse:connection_reference/contoso_sharedcommondataserviceforapps_12ab3",
+      "type": "connection_reference",
+      "name": "contoso_sharedcommondataserviceforapps_12ab3",
+      "displayName": "Contoso Dataverse Governance Connection",
+      "layer": "config",
+      "metadata": {
+        "logicalName": "contoso_sharedcommondataserviceforapps_12ab3",
+        "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+        "file": "connectionreferences/contoso_sharedcommondataserviceforapps_12ab3/connectionreference.xml"
+      },
+      "receipts": [
+        {
+          "file": "connectionreferences/contoso_sharedcommondataserviceforapps_12ab3/connectionreference.xml",
+          "line": 2,
+          "excerpt": "<connectionreference connectionreferencelogicalname=\"contoso_sharedcommondataserviceforapps_12ab3\">",
+          "evidenceType": "declared"
+        }
+      ],
+      "metrics": {
+        "inDegree": 1,
+        "outDegree": 0,
+        "riskCount": 0,
+        "directImpactCount": 6
       }
     },
     {
@@ -228,7 +290,7 @@
         "inDegree": 0,
         "outDegree": 2,
         "riskCount": 0,
-        "directImpactCount": 20
+        "directImpactCount": 22
       }
     },
     {
@@ -257,7 +319,7 @@
         "inDegree": 0,
         "outDegree": 1,
         "riskCount": 1,
-        "directImpactCount": 14
+        "directImpactCount": 15
       }
     },
     {
@@ -283,7 +345,7 @@
         "inDegree": 1,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 5
+        "directImpactCount": 6
       }
     },
     {
@@ -312,7 +374,7 @@
         "inDegree": 2,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 12
+        "directImpactCount": 14
       }
     },
     {
@@ -341,7 +403,7 @@
         "inDegree": 2,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 13
+        "directImpactCount": 14
       }
     },
     {
@@ -370,7 +432,7 @@
         "inDegree": 5,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 19
+        "directImpactCount": 21
       }
     },
     {
@@ -399,7 +461,7 @@
         "inDegree": 7,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 19
+        "directImpactCount": 21
       }
     },
     {
@@ -428,7 +490,7 @@
         "inDegree": 1,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 9
+        "directImpactCount": 10
       }
     },
     {
@@ -457,7 +519,7 @@
         "inDegree": 1,
         "outDegree": 0,
         "riskCount": 1,
-        "directImpactCount": 9
+        "directImpactCount": 10
       }
     },
     {
@@ -486,7 +548,7 @@
         "inDegree": 1,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 6
+        "directImpactCount": 7
       }
     },
     {
@@ -515,7 +577,7 @@
         "inDegree": 6,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 15
+        "directImpactCount": 16
       }
     },
     {
@@ -544,7 +606,7 @@
         "inDegree": 5,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 14
+        "directImpactCount": 15
       }
     },
     {
@@ -573,7 +635,7 @@
         "inDegree": 3,
         "outDegree": 1,
         "riskCount": 0,
-        "directImpactCount": 23
+        "directImpactCount": 25
       }
     },
     {
@@ -599,10 +661,10 @@
         }
       ],
       "metrics": {
-        "inDegree": 9,
+        "inDegree": 10,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 27
+        "directImpactCount": 30
       }
     },
     {
@@ -628,10 +690,10 @@
         }
       ],
       "metrics": {
-        "inDegree": 9,
+        "inDegree": 10,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 26
+        "directImpactCount": 29
       }
     },
     {
@@ -657,10 +719,10 @@
         }
       ],
       "metrics": {
-        "inDegree": 6,
+        "inDegree": 7,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 28
+        "directImpactCount": 31
       }
     },
     {
@@ -686,10 +748,10 @@
         }
       ],
       "metrics": {
-        "inDegree": 1,
+        "inDegree": 2,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 15
+        "directImpactCount": 20
       }
     },
     {
@@ -718,7 +780,7 @@
         "inDegree": 2,
         "outDegree": 0,
         "riskCount": 0,
-        "directImpactCount": 20
+        "directImpactCount": 22
       }
     },
     {
@@ -747,7 +809,7 @@
         "inDegree": 4,
         "outDegree": 1,
         "riskCount": 0,
-        "directImpactCount": 28
+        "directImpactCount": 30
       }
     },
     {
@@ -781,7 +843,7 @@
         "inDegree": 1,
         "outDegree": 1,
         "riskCount": 0,
-        "directImpactCount": 21
+        "directImpactCount": 23
       }
     },
     {
@@ -812,7 +874,7 @@
         "inDegree": 1,
         "outDegree": 6,
         "riskCount": 6,
-        "directImpactCount": 31
+        "directImpactCount": 33
       }
     },
     {
@@ -843,7 +905,7 @@
         "inDegree": 1,
         "outDegree": 4,
         "riskCount": 0,
-        "directImpactCount": 26
+        "directImpactCount": 28
       }
     },
     {
@@ -872,7 +934,7 @@
         "inDegree": 1,
         "outDegree": 2,
         "riskCount": 0,
-        "directImpactCount": 21
+        "directImpactCount": 23
       }
     },
     {
@@ -903,7 +965,7 @@
         "inDegree": 1,
         "outDegree": 8,
         "riskCount": 1,
-        "directImpactCount": 25
+        "directImpactCount": 27
       }
     },
     {
@@ -934,7 +996,7 @@
         "inDegree": 0,
         "outDegree": 2,
         "riskCount": 1,
-        "directImpactCount": 16
+        "directImpactCount": 17
       }
     },
     {
@@ -968,7 +1030,7 @@
         "inDegree": 0,
         "outDegree": 4,
         "riskCount": 0,
-        "directImpactCount": 12
+        "directImpactCount": 13
       }
     },
     {
@@ -1003,7 +1065,32 @@
         "inDegree": 0,
         "outDegree": 5,
         "riskCount": 0,
-        "directImpactCount": 24
+        "directImpactCount": 26
+      }
+    },
+    {
+      "id": "power_page:contoso_partner_discounts.liquid",
+      "urn": "dataverse:power_page/contoso_partner_discounts.liquid",
+      "type": "power_page",
+      "name": "contoso_partner_discounts.liquid",
+      "displayName": "Power Page: contoso_partner_discounts.liquid",
+      "layer": "client_ui",
+      "metadata": {
+        "file": "WebTemplates/contoso_partner_discounts.liquid"
+      },
+      "receipts": [
+        {
+          "file": "WebTemplates/contoso_partner_discounts.liquid",
+          "line": 1,
+          "excerpt": "<!-- Power Pages Web Template: Partner Opportunity Discount Portal -->",
+          "evidenceType": "declared"
+        }
+      ],
+      "metrics": {
+        "inDegree": 0,
+        "outDegree": 5,
+        "riskCount": 2,
+        "directImpactCount": 23
       }
     },
     {
@@ -1036,7 +1123,7 @@
         "inDegree": 1,
         "outDegree": 0,
         "riskCount": 1,
-        "directImpactCount": 20
+        "directImpactCount": 22
       }
     },
     {
@@ -1069,7 +1156,7 @@
         "inDegree": 1,
         "outDegree": 1,
         "riskCount": 0,
-        "directImpactCount": 23
+        "directImpactCount": 25
       }
     },
     {
@@ -1136,9 +1223,35 @@
       ],
       "metrics": {
         "inDegree": 0,
-        "outDegree": 7,
+        "outDegree": 6,
         "riskCount": 1,
-        "directImpactCount": 37
+        "directImpactCount": 39
+      }
+    },
+    {
+      "id": "service_endpoint:contoso-erp-credit-webhook",
+      "urn": "dataverse:service_endpoint/contoso-erp-credit-webhook",
+      "type": "service_endpoint",
+      "name": "Contoso ERP Credit Webhook",
+      "displayName": "Contoso ERP Credit Webhook",
+      "layer": "config",
+      "metadata": {
+        "url": "https://contoso-dev.crm4.dynamics.com/webhooks/credit-events",
+        "file": "ServiceEndpoints/ContosoErpCreditWebhook.xml"
+      },
+      "receipts": [
+        {
+          "file": "ServiceEndpoints/ContosoErpCreditWebhook.xml",
+          "line": 2,
+          "excerpt": "<ServiceEndpoint ServiceEndpointId=\"{e9012345-1122-4333-8444-5566778899aa}\" Name=\"Contoso ERP Credit Webhook\">",
+          "evidenceType": "declared"
+        }
+      ],
+      "metrics": {
+        "inDegree": 0,
+        "outDegree": 0,
+        "riskCount": 1,
+        "directImpactCount": 0
       }
     },
     {
@@ -1161,10 +1274,10 @@
         }
       ],
       "metrics": {
-        "inDegree": 8,
+        "inDegree": 9,
         "outDegree": 6,
         "riskCount": 0,
-        "directImpactCount": 23
+        "directImpactCount": 25
       }
     },
     {
@@ -1190,7 +1303,7 @@
         "inDegree": 6,
         "outDegree": 5,
         "riskCount": 0,
-        "directImpactCount": 17
+        "directImpactCount": 18
       }
     },
     {
@@ -1213,10 +1326,10 @@
         }
       ],
       "metrics": {
-        "inDegree": 14,
+        "inDegree": 16,
         "outDegree": 10,
         "riskCount": 0,
-        "directImpactCount": 30
+        "directImpactCount": 32
       }
     },
     {
@@ -1242,7 +1355,7 @@
         "inDegree": 1,
         "outDegree": 3,
         "riskCount": 0,
-        "directImpactCount": 10
+        "directImpactCount": 11
       }
     },
     {
@@ -1268,11 +1381,53 @@
         "inDegree": 2,
         "outDegree": 6,
         "riskCount": 2,
-        "directImpactCount": 31
+        "directImpactCount": 33
       }
     }
   ],
   "edges": [
+    {
+      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:account@AppModules/contoso_SalesGovernanceHub/AppModule.xml:8",
+      "from": "app_module:contoso_salesgovernancehub",
+      "to": "table:account",
+      "relation": "exposes_table",
+      "label": "app module table",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml",
+        "line": 8,
+        "excerpt": "<AppModuleComponent type=\"1\" schemaName=\"account\" />",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:contoso_approvalrequest@AppModules/contoso_SalesGovernanceHub/AppModule.xml:10",
+      "from": "app_module:contoso_salesgovernancehub",
+      "to": "table:contoso_approvalrequest",
+      "relation": "exposes_table",
+      "label": "app module table",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml",
+        "line": 10,
+        "excerpt": "<AppModuleComponent type=\"1\" schemaName=\"contoso_approvalrequest\" />",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:opportunity@AppModules/contoso_SalesGovernanceHub/AppModule.xml:9",
+      "from": "app_module:contoso_salesgovernancehub",
+      "to": "table:opportunity",
+      "relation": "exposes_table",
+      "label": "app module table",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml",
+        "line": 9,
+        "excerpt": "<AppModuleComponent type=\"1\" schemaName=\"opportunity\" />",
+        "evidenceType": "declared"
+      }
+    },
     {
       "id": "bpf:contoso_opportunitygovernancebpf--requires_stage_field-->field:contoso_approvalrequest.contoso_approvercomment@Workflows/OpportunitySalesGovernanceBPF.xaml:13",
       "from": "bpf:contoso_opportunitygovernancebpf",
@@ -1456,7 +1611,7 @@
       }
     },
     {
-      "id": "cloud_flow:accountcreditsyncflow--filters_on_field-->field:account.contoso_creditstatus@Workflows/AccountCreditSyncFlow.json:21",
+      "id": "cloud_flow:accountcreditsyncflow--filters_on_field-->field:account.contoso_creditstatus@Workflows/AccountCreditSyncFlow.json:22",
       "from": "cloud_flow:accountcreditsyncflow",
       "to": "field:account.contoso_creditstatus",
       "relation": "filters_on_field",
@@ -1464,13 +1619,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Workflows/AccountCreditSyncFlow.json",
-        "line": 21,
+        "line": 22,
         "excerpt": "\"subscriptionRequest/filteringattributes\": \"creditlimit,contoso_creditstatus\"",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "cloud_flow:accountcreditsyncflow--filters_on_field-->field:account.creditlimit@Workflows/AccountCreditSyncFlow.json:21",
+      "id": "cloud_flow:accountcreditsyncflow--filters_on_field-->field:account.creditlimit@Workflows/AccountCreditSyncFlow.json:22",
       "from": "cloud_flow:accountcreditsyncflow",
       "to": "field:account.creditlimit",
       "relation": "filters_on_field",
@@ -1478,13 +1633,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Workflows/AccountCreditSyncFlow.json",
-        "line": 21,
+        "line": 22,
         "excerpt": "\"subscriptionRequest/filteringattributes\": \"creditlimit,contoso_creditstatus\"",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "cloud_flow:accountcreditsyncflow--reads_field-->field:account.accountid@Workflows/AccountCreditSyncFlow.json:33",
+      "id": "cloud_flow:accountcreditsyncflow--reads_field-->field:account.accountid@Workflows/AccountCreditSyncFlow.json:34",
       "from": "cloud_flow:accountcreditsyncflow",
       "to": "field:account.accountid",
       "relation": "reads_field",
@@ -1492,13 +1647,13 @@
       "evidenceType": "static_ref",
       "receipt": {
         "file": "Workflows/AccountCreditSyncFlow.json",
-        "line": 33,
+        "line": 34,
         "excerpt": "\"accountId\": \"@{triggerOutputs()?['body/accountid']}\",",
         "evidenceType": "static_ref"
       }
     },
     {
-      "id": "cloud_flow:accountcreditsyncflow--reads_field-->field:account.creditlimit@Workflows/AccountCreditSyncFlow.json:34",
+      "id": "cloud_flow:accountcreditsyncflow--reads_field-->field:account.creditlimit@Workflows/AccountCreditSyncFlow.json:35",
       "from": "cloud_flow:accountcreditsyncflow",
       "to": "field:account.creditlimit",
       "relation": "reads_field",
@@ -1506,13 +1661,13 @@
       "evidenceType": "static_ref",
       "receipt": {
         "file": "Workflows/AccountCreditSyncFlow.json",
-        "line": 34,
+        "line": 35,
         "excerpt": "\"creditLimit\": \"@{triggerOutputs()?['body/creditlimit']}\"",
         "evidenceType": "static_ref"
       }
     },
     {
-      "id": "cloud_flow:accountcreditsyncflow--triggers_on_table-->table:account@Workflows/AccountCreditSyncFlow.json:19",
+      "id": "cloud_flow:accountcreditsyncflow--triggers_on_table-->table:account@Workflows/AccountCreditSyncFlow.json:20",
       "from": "cloud_flow:accountcreditsyncflow",
       "to": "table:account",
       "relation": "triggers_on_table",
@@ -1520,13 +1675,27 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Workflows/AccountCreditSyncFlow.json",
-        "line": 19,
+        "line": 20,
         "excerpt": "\"subscriptionRequest/entityname\": \"account\",",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "cloud_flow:accountcreditsyncflow--uses_env_var-->env_var:contoso_ErpBaseUrl@Workflows/AccountCreditSyncFlow.json:31",
+      "id": "cloud_flow:accountcreditsyncflow--uses_connection_ref-->connection_reference:contoso_sharedcommondataserviceforapps_12ab3@Workflows/AccountCreditSyncFlow.json:9",
+      "from": "cloud_flow:accountcreditsyncflow",
+      "to": "connection_reference:contoso_sharedcommondataserviceforapps_12ab3",
+      "relation": "uses_connection_ref",
+      "label": "connection reference",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "Workflows/AccountCreditSyncFlow.json",
+        "line": 9,
+        "excerpt": "\"connection\": { \"connectionReferenceLogicalName\": \"contoso_sharedcommondataserviceforapps_12ab3\" }",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "cloud_flow:accountcreditsyncflow--uses_env_var-->env_var:contoso_ErpBaseUrl@Workflows/AccountCreditSyncFlow.json:32",
       "from": "cloud_flow:accountcreditsyncflow",
       "to": "env_var:contoso_ErpBaseUrl",
       "relation": "uses_env_var",
@@ -1534,13 +1703,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Workflows/AccountCreditSyncFlow.json",
-        "line": 31,
+        "line": 32,
         "excerpt": "\"uri\": \"@{parameters('contoso_ErpBaseUrl')}/credit-sync\",",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--reads_field-->field:opportunity.discountpercentage@Workflows/OpportunityDiscountApprovalFlow.json:52",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--reads_field-->field:opportunity.discountpercentage@Workflows/OpportunityDiscountApprovalFlow.json:53",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "field:opportunity.discountpercentage",
       "relation": "reads_field",
@@ -1548,13 +1717,13 @@
       "evidenceType": "static_ref",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 52,
+        "line": 53,
         "excerpt": "\"discount\": \"@{triggerOutputs()?['body/discountpercentage']}\",",
         "evidenceType": "static_ref"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--reads_field-->field:opportunity.estimatedvalue@Workflows/OpportunityDiscountApprovalFlow.json:53",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--reads_field-->field:opportunity.estimatedvalue@Workflows/OpportunityDiscountApprovalFlow.json:54",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "field:opportunity.estimatedvalue",
       "relation": "reads_field",
@@ -1562,13 +1731,13 @@
       "evidenceType": "static_ref",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 53,
+        "line": 54,
         "excerpt": "\"estimatedvalue\": \"@{triggerOutputs()?['body/estimatedvalue']}\"",
         "evidenceType": "static_ref"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--reads_field-->field:opportunity.opportunityid@Workflows/OpportunityDiscountApprovalFlow.json:32",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--reads_field-->field:opportunity.opportunityid@Workflows/OpportunityDiscountApprovalFlow.json:33",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "field:opportunity.opportunityid",
       "relation": "reads_field",
@@ -1576,13 +1745,13 @@
       "evidenceType": "static_ref",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 32,
+        "line": 33,
         "excerpt": "\"item/contoso_opportunityid@odata.bind\": \"/opportunities(@{triggerOutputs()?['body/opportunityid']})\",",
         "evidenceType": "static_ref"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--triggers_on_table-->table:opportunity@Workflows/OpportunityDiscountApprovalFlow.json:19",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--triggers_on_table-->table:opportunity@Workflows/OpportunityDiscountApprovalFlow.json:20",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "table:opportunity",
       "relation": "triggers_on_table",
@@ -1590,13 +1759,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 19,
+        "line": 20,
         "excerpt": "\"subscriptionRequest/entityname\": \"opportunity\",",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_field-->field:contoso_approvalrequest.contoso_approvercomment@Workflows/OpportunityDiscountApprovalFlow.json:33",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_field-->field:contoso_approvalrequest.contoso_approvercomment@Workflows/OpportunityDiscountApprovalFlow.json:34",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "field:contoso_approvalrequest.contoso_approvercomment",
       "relation": "writes_field",
@@ -1604,13 +1773,13 @@
       "evidenceType": "static_ref",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 33,
+        "line": 34,
         "excerpt": "\"item/contoso_approvercomment\": \"Auto-routed for high discount review\"",
         "evidenceType": "static_ref"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_field-->field:contoso_approvalrequest.contoso_opportunityid@Workflows/OpportunityDiscountApprovalFlow.json:32",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_field-->field:contoso_approvalrequest.contoso_opportunityid@Workflows/OpportunityDiscountApprovalFlow.json:33",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "field:contoso_approvalrequest.contoso_opportunityid",
       "relation": "writes_field",
@@ -1618,13 +1787,13 @@
       "evidenceType": "static_ref",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 32,
+        "line": 33,
         "excerpt": "\"item/contoso_opportunityid@odata.bind\": \"/opportunities(@{triggerOutputs()?['body/opportunityid']})\",",
         "evidenceType": "static_ref"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_field-->field:opportunity.contoso_approvalstate@Workflows/OpportunityDiscountApprovalFlow.json:42",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_field-->field:opportunity.contoso_approvalstate@Workflows/OpportunityDiscountApprovalFlow.json:43",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "field:opportunity.contoso_approvalstate",
       "relation": "writes_field",
@@ -1632,13 +1801,13 @@
       "evidenceType": "static_ref",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 42,
+        "line": 43,
         "excerpt": "\"item/contoso_approvalstate\": 100000001",
         "evidenceType": "static_ref"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_table-->table:contoso_approvalrequest@Workflows/OpportunityDiscountApprovalFlow.json:31",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_table-->table:contoso_approvalrequest@Workflows/OpportunityDiscountApprovalFlow.json:32",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "table:contoso_approvalrequest",
       "relation": "writes_table",
@@ -1646,13 +1815,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 31,
+        "line": 32,
         "excerpt": "\"entityName\": \"contoso_approvalrequests\",",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_table-->table:opportunity@Workflows/OpportunityDiscountApprovalFlow.json:41",
+      "id": "cloud_flow:opportunitydiscountapprovalflow--writes_table-->table:opportunity@Workflows/OpportunityDiscountApprovalFlow.json:42",
       "from": "cloud_flow:opportunitydiscountapprovalflow",
       "to": "table:opportunity",
       "relation": "writes_table",
@@ -1660,7 +1829,7 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 41,
+        "line": 42,
         "excerpt": "\"entityName\": \"opportunities\",",
         "evidenceType": "declared"
       }
@@ -2044,7 +2213,7 @@
       }
     },
     {
-      "id": "plugin_step:contoso.sales.plugins.accountsyncplugin-update-account--triggers_on_table-->table:account@SdkMessageProcessingSteps/AccountPostUpdateSync.xml:4",
+      "id": "plugin_step:contoso.sales.plugins.accountsyncplugin-update-account--triggers_on_table-->table:account@SdkMessageProcessingSteps/AccountPostUpdateSync.xml:2",
       "from": "plugin_step:contoso.sales.plugins.accountsyncplugin-update-account",
       "to": "table:account",
       "relation": "triggers_on_table",
@@ -2052,8 +2221,8 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "SdkMessageProcessingSteps/AccountPostUpdateSync.xml",
-        "line": 4,
-        "excerpt": "<PrimaryEntity>account</PrimaryEntity>",
+        "line": 2,
+        "excerpt": "<SdkMessageProcessingStep Name=\"Contoso.Sales.Plugins.AccountSyncPlugin: Update of account\" SdkMessageProcessingStepId=\"{b8f392c1-4c22-4c89…",
         "evidenceType": "declared"
       }
     },
@@ -2072,7 +2241,7 @@
       }
     },
     {
-      "id": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest--filters_on_field-->field:contoso_approvalrequest.contoso_approvercomment@SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml:9",
+      "id": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest--filters_on_field-->field:contoso_approvalrequest.contoso_approvercomment@SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml:3",
       "from": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest",
       "to": "field:contoso_approvalrequest.contoso_approvercomment",
       "relation": "filters_on_field",
@@ -2080,13 +2249,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml",
-        "line": 9,
-        "excerpt": "<FilteringAttributes>contoso_decision,contoso_approvercomment</FilteringAttributes>",
+        "line": 3,
+        "excerpt": "<PluginTypeName>Contoso.Sales.Plugins.ApprovalDecisionHandler</PluginTypeName>",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest--filters_on_field-->field:contoso_approvalrequest.contoso_decision@SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml:9",
+      "id": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest--filters_on_field-->field:contoso_approvalrequest.contoso_decision@SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml:3",
       "from": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest",
       "to": "field:contoso_approvalrequest.contoso_decision",
       "relation": "filters_on_field",
@@ -2094,13 +2263,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml",
-        "line": 9,
-        "excerpt": "<FilteringAttributes>contoso_decision,contoso_approvercomment</FilteringAttributes>",
+        "line": 3,
+        "excerpt": "<PluginTypeName>Contoso.Sales.Plugins.ApprovalDecisionHandler</PluginTypeName>",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest--triggers_on_table-->table:contoso_approvalrequest@SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml:4",
+      "id": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest--triggers_on_table-->table:contoso_approvalrequest@SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml:2",
       "from": "plugin_step:contoso.sales.plugins.approvaldecisionhandler-update-contoso_approvalrequest",
       "to": "table:contoso_approvalrequest",
       "relation": "triggers_on_table",
@@ -2108,8 +2277,8 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "SdkMessageProcessingSteps/ApprovalPostUpdateAsync.xml",
-        "line": 4,
-        "excerpt": "<PrimaryEntity>contoso_approvalrequest</PrimaryEntity>",
+        "line": 2,
+        "excerpt": "<SdkMessageProcessingStep Name=\"Contoso.Sales.Plugins.ApprovalDecisionHandler: Update of contoso_approvalrequest\" SdkMessageProcessingStepI…",
         "evidenceType": "declared"
       }
     },
@@ -2128,7 +2297,7 @@
       }
     },
     {
-      "id": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity--filters_on_field-->field:opportunity.contoso_approvalstate@SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml:9",
+      "id": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity--filters_on_field-->field:opportunity.contoso_approvalstate@SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml:3",
       "from": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity",
       "to": "field:opportunity.contoso_approvalstate",
       "relation": "filters_on_field",
@@ -2136,13 +2305,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml",
-        "line": 9,
-        "excerpt": "<FilteringAttributes>discountpercentage,estimatedvalue,contoso_approvalstate</FilteringAttributes>",
+        "line": 3,
+        "excerpt": "<PluginTypeName>Contoso.Sales.Plugins.OpportunityDiscountValidator</PluginTypeName>",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity--filters_on_field-->field:opportunity.discountpercentage@SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml:9",
+      "id": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity--filters_on_field-->field:opportunity.discountpercentage@SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml:3",
       "from": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity",
       "to": "field:opportunity.discountpercentage",
       "relation": "filters_on_field",
@@ -2150,13 +2319,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml",
-        "line": 9,
-        "excerpt": "<FilteringAttributes>discountpercentage,estimatedvalue,contoso_approvalstate</FilteringAttributes>",
+        "line": 3,
+        "excerpt": "<PluginTypeName>Contoso.Sales.Plugins.OpportunityDiscountValidator</PluginTypeName>",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity--filters_on_field-->field:opportunity.estimatedvalue@SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml:9",
+      "id": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity--filters_on_field-->field:opportunity.estimatedvalue@SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml:3",
       "from": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity",
       "to": "field:opportunity.estimatedvalue",
       "relation": "filters_on_field",
@@ -2164,13 +2333,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml",
-        "line": 9,
-        "excerpt": "<FilteringAttributes>discountpercentage,estimatedvalue,contoso_approvalstate</FilteringAttributes>",
+        "line": 3,
+        "excerpt": "<PluginTypeName>Contoso.Sales.Plugins.OpportunityDiscountValidator</PluginTypeName>",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity--triggers_on_table-->table:opportunity@SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml:4",
+      "id": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity--triggers_on_table-->table:opportunity@SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml:2",
       "from": "plugin_step:contoso.sales.plugins.opportunitydiscountvalidator-update-opportunity",
       "to": "table:opportunity",
       "relation": "triggers_on_table",
@@ -2178,9 +2347,79 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "SdkMessageProcessingSteps/OpportunityPreValidateDiscount.xml",
-        "line": 4,
-        "excerpt": "<PrimaryEntity>opportunity</PrimaryEntity>",
+        "line": 2,
+        "excerpt": "<SdkMessageProcessingStep Name=\"Contoso.Sales.Plugins.OpportunityDiscountValidator: Update of opportunity\" SdkMessageProcessingStepId=\"{c21…",
         "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "power_page:contoso_partner_discounts.liquid--queries_table-->table:opportunity@WebTemplates/contoso_partner_discounts.liquid:6",
+      "from": "power_page:contoso_partner_discounts.liquid",
+      "to": "table:opportunity",
+      "relation": "queries_table",
+      "label": "Liquid FetchXML",
+      "evidenceType": "static_ref",
+      "receipt": {
+        "file": "WebTemplates/contoso_partner_discounts.liquid",
+        "line": 6,
+        "excerpt": "<entity name=\"opportunity\">",
+        "evidenceType": "static_ref"
+      }
+    },
+    {
+      "id": "power_page:contoso_partner_discounts.liquid--reads_field-->field:opportunity.contoso_approvalstate@WebTemplates/contoso_partner_discounts.liquid:9",
+      "from": "power_page:contoso_partner_discounts.liquid",
+      "to": "field:opportunity.contoso_approvalstate",
+      "relation": "reads_field",
+      "label": "FetchXML column",
+      "evidenceType": "static_ref",
+      "receipt": {
+        "file": "WebTemplates/contoso_partner_discounts.liquid",
+        "line": 9,
+        "excerpt": "<attribute name=\"estimatedvalue\" />",
+        "evidenceType": "static_ref"
+      }
+    },
+    {
+      "id": "power_page:contoso_partner_discounts.liquid--reads_field-->field:opportunity.discountpercentage@WebTemplates/contoso_partner_discounts.liquid:7",
+      "from": "power_page:contoso_partner_discounts.liquid",
+      "to": "field:opportunity.discountpercentage",
+      "relation": "reads_field",
+      "label": "FetchXML column",
+      "evidenceType": "static_ref",
+      "receipt": {
+        "file": "WebTemplates/contoso_partner_discounts.liquid",
+        "line": 7,
+        "excerpt": "<attribute name=\"name\" />",
+        "evidenceType": "static_ref"
+      }
+    },
+    {
+      "id": "power_page:contoso_partner_discounts.liquid--reads_field-->field:opportunity.estimatedvalue@WebTemplates/contoso_partner_discounts.liquid:8",
+      "from": "power_page:contoso_partner_discounts.liquid",
+      "to": "field:opportunity.estimatedvalue",
+      "relation": "reads_field",
+      "label": "FetchXML column",
+      "evidenceType": "static_ref",
+      "receipt": {
+        "file": "WebTemplates/contoso_partner_discounts.liquid",
+        "line": 8,
+        "excerpt": "<attribute name=\"discountpercentage\" />",
+        "evidenceType": "static_ref"
+      }
+    },
+    {
+      "id": "power_page:contoso_partner_discounts.liquid--reads_field-->field:opportunity.name@WebTemplates/contoso_partner_discounts.liquid:6",
+      "from": "power_page:contoso_partner_discounts.liquid",
+      "to": "field:opportunity.name",
+      "relation": "reads_field",
+      "label": "FetchXML column",
+      "evidenceType": "static_ref",
+      "receipt": {
+        "file": "WebTemplates/contoso_partner_discounts.liquid",
+        "line": 6,
+        "excerpt": "<entity name=\"opportunity\">",
+        "evidenceType": "static_ref"
       }
     },
     {
@@ -2198,7 +2437,7 @@
       }
     },
     {
-      "id": "role:contoso-sales-approver--grants_privilege-->table:account@Roles/ContosoSalesApprover.xml:4",
+      "id": "role:contoso-sales-approver--grants_privilege-->table:account@Roles/ContosoSalesApprover.xml:2",
       "from": "role:contoso-sales-approver",
       "to": "table:account",
       "relation": "grants_privilege",
@@ -2206,73 +2445,17 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Roles/ContosoSalesApprover.xml",
-        "line": 4,
-        "excerpt": "<RolePrivilege name=\"prvReadaccount\" level=\"Global\" />",
+        "line": 2,
+        "excerpt": "<Role id=\"{f1234567-89ab-4cde-8123-456789abcdef}\" name=\"Contoso Sales Approver\">",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "role:contoso-sales-approver--grants_privilege-->table:contoso_approvalrequest@Roles/ContosoSalesApprover.xml:10",
-      "from": "role:contoso-sales-approver",
-      "to": "table:contoso_approvalrequest",
-      "relation": "grants_privilege",
-      "label": "Write (Global)",
-      "evidenceType": "declared",
-      "receipt": {
-        "file": "Roles/ContosoSalesApprover.xml",
-        "line": 10,
-        "excerpt": "<RolePrivilege name=\"prvWritecontoso_approvalrequest\" level=\"Global\" />",
-        "evidenceType": "declared"
-      }
-    },
-    {
-      "id": "role:contoso-sales-approver--grants_privilege-->table:contoso_approvalrequest@Roles/ContosoSalesApprover.xml:8",
+      "id": "role:contoso-sales-approver--grants_privilege-->table:contoso_approvalrequest@Roles/ContosoSalesApprover.xml:6",
       "from": "role:contoso-sales-approver",
       "to": "table:contoso_approvalrequest",
       "relation": "grants_privilege",
       "label": "Create (Global)",
-      "evidenceType": "declared",
-      "receipt": {
-        "file": "Roles/ContosoSalesApprover.xml",
-        "line": 8,
-        "excerpt": "<RolePrivilege name=\"prvCreatecontoso_approvalrequest\" level=\"Global\" />",
-        "evidenceType": "declared"
-      }
-    },
-    {
-      "id": "role:contoso-sales-approver--grants_privilege-->table:contoso_approvalrequest@Roles/ContosoSalesApprover.xml:9",
-      "from": "role:contoso-sales-approver",
-      "to": "table:contoso_approvalrequest",
-      "relation": "grants_privilege",
-      "label": "Read (Global)",
-      "evidenceType": "declared",
-      "receipt": {
-        "file": "Roles/ContosoSalesApprover.xml",
-        "line": 9,
-        "excerpt": "<RolePrivilege name=\"prvReadcontoso_approvalrequest\" level=\"Global\" />",
-        "evidenceType": "declared"
-      }
-    },
-    {
-      "id": "role:contoso-sales-approver--grants_privilege-->table:opportunity@Roles/ContosoSalesApprover.xml:5",
-      "from": "role:contoso-sales-approver",
-      "to": "table:opportunity",
-      "relation": "grants_privilege",
-      "label": "Read (Global)",
-      "evidenceType": "declared",
-      "receipt": {
-        "file": "Roles/ContosoSalesApprover.xml",
-        "line": 5,
-        "excerpt": "<RolePrivilege name=\"prvReadopportunity\" level=\"Global\" />",
-        "evidenceType": "declared"
-      }
-    },
-    {
-      "id": "role:contoso-sales-approver--grants_privilege-->table:opportunity@Roles/ContosoSalesApprover.xml:6",
-      "from": "role:contoso-sales-approver",
-      "to": "table:opportunity",
-      "relation": "grants_privilege",
-      "label": "Write (Deep)",
       "evidenceType": "declared",
       "receipt": {
         "file": "Roles/ContosoSalesApprover.xml",
@@ -2282,7 +2465,49 @@
       }
     },
     {
-      "id": "role:contoso-sales-approver--grants_privilege-->table:opportunity@Roles/ContosoSalesApprover.xml:7",
+      "id": "role:contoso-sales-approver--grants_privilege-->table:contoso_approvalrequest@Roles/ContosoSalesApprover.xml:8",
+      "from": "role:contoso-sales-approver",
+      "to": "table:contoso_approvalrequest",
+      "relation": "grants_privilege",
+      "label": "Read (Global)",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "Roles/ContosoSalesApprover.xml",
+        "line": 8,
+        "excerpt": "<RolePrivilege name=\"prvCreatecontoso_approvalrequest\" level=\"Global\" />",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "role:contoso-sales-approver--grants_privilege-->table:opportunity@Roles/ContosoSalesApprover.xml:3",
+      "from": "role:contoso-sales-approver",
+      "to": "table:opportunity",
+      "relation": "grants_privilege",
+      "label": "Read (Global)",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "Roles/ContosoSalesApprover.xml",
+        "line": 3,
+        "excerpt": "<RolePrivileges>",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "role:contoso-sales-approver--grants_privilege-->table:opportunity@Roles/ContosoSalesApprover.xml:4",
+      "from": "role:contoso-sales-approver",
+      "to": "table:opportunity",
+      "relation": "grants_privilege",
+      "label": "Write (Deep)",
+      "evidenceType": "declared",
+      "receipt": {
+        "file": "Roles/ContosoSalesApprover.xml",
+        "line": 4,
+        "excerpt": "<RolePrivilege name=\"prvReadaccount\" level=\"Global\" />",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "role:contoso-sales-approver--grants_privilege-->table:opportunity@Roles/ContosoSalesApprover.xml:5",
       "from": "role:contoso-sales-approver",
       "to": "table:opportunity",
       "relation": "grants_privilege",
@@ -2290,8 +2515,8 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "Roles/ContosoSalesApprover.xml",
-        "line": 7,
-        "excerpt": "<RolePrivilege name=\"prvDeleteopportunity\" level=\"Global\" />",
+        "line": 5,
+        "excerpt": "<RolePrivilege name=\"prvReadopportunity\" level=\"Global\" />",
         "evidenceType": "declared"
       }
     },
@@ -2760,13 +2985,29 @@
       "remediation": "Restrict FilteringAttributes in Plugin Registration Tool / solution XML to only the exact columns this plugin consumes.",
       "receipt": {
         "file": "SdkMessageProcessingSteps/AccountPostUpdateSync.xml",
-        "line": 9,
-        "excerpt": "<FilteringAttributes></FilteringAttributes>",
+        "line": 3,
+        "excerpt": "<PluginTypeName>Contoso.Sales.Plugins.AccountSyncPlugin</PluginTypeName>",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "risk-015-flow_infinite_loop_risk",
+      "id": "risk-015-hardcoded_environment_url",
+      "ruleId": "HARDCODED_ENVIRONMENT_URL",
+      "title": "Hardcoded Dynamics 365 Dev URL in Service Endpoint / Webhook",
+      "severity": "critical",
+      "category": "alm",
+      "componentId": "service_endpoint:contoso-erp-credit-webhook",
+      "summary": "Service Endpoint hardcodes \"https://contoso-dev.crm4.dynamics.com/webhooks/credit-events</Url>\", which will misroute webhook traffic after promoting across environments.",
+      "remediation": "Parameterize Service Endpoint URLs in your deployment settings JSON / Azure DevOps release pipeline.",
+      "receipt": {
+        "file": "ServiceEndpoints/ContosoErpCreditWebhook.xml",
+        "line": 4,
+        "excerpt": "<Url>https://contoso-dev.crm4.dynamics.com/webhooks/credit-events</Url>",
+        "evidenceType": "declared"
+      }
+    },
+    {
+      "id": "risk-018-flow_infinite_loop_risk",
       "ruleId": "FLOW_INFINITE_LOOP_RISK",
       "title": "Cloud Flow \"Opportunity Discount Approval Flow\" updates the same table it triggers on (opportunity)",
       "severity": "critical",
@@ -2776,7 +3017,7 @@
       "remediation": "Add explicit Select Columns (filteringattributes) and/or a Trigger Condition checking that the updated state has not already been applied.",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 41,
+        "line": 42,
         "excerpt": "\"entityName\": \"opportunities\",",
         "evidenceType": "declared"
       }
@@ -2792,13 +3033,13 @@
       "remediation": "Replace the hardcoded host with a Dataverse Environment Variable expression such as @{parameters('contoso_ErpBaseUrl')}.",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 50,
+        "line": 51,
         "excerpt": "\"uri\": \"https://contoso-dev.crm4.dynamics.com/api/data/v9.2/contoso_approvalrequests\",",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "risk-013-ribbon_orphan_webresource",
+      "id": "risk-016-ribbon_orphan_webresource",
       "ruleId": "RIBBON_ORPHAN_WEBRESOURCE",
       "title": "Ribbon command references missing WebResource (contoso_legacy_missing.js)",
       "severity": "high",
@@ -2910,6 +3151,54 @@
       }
     },
     {
+      "id": "risk-014-power_pages_liquid_unescaped_output",
+      "ruleId": "POWER_PAGES_LIQUID_UNESCAPED_OUTPUT",
+      "title": "Unescaped request.params output in Power Pages Liquid template (XSS risk)",
+      "severity": "high",
+      "category": "alm",
+      "componentId": "power_page:contoso_partner_discounts.liquid",
+      "summary": "Liquid expression \"{{ request.params['account'] }}\" outputs query-string input directly into HTML without escaping.",
+      "remediation": "Apply the Liquid `| escape` filter, e.g. `{{ request.params[\"account\"] | escape }}`.",
+      "receipt": {
+        "file": "WebTemplates/contoso_partner_discounts.liquid",
+        "line": 3,
+        "excerpt": "<h1>Discount Requests for {{ request.params['account'] }}</h1>",
+        "evidenceType": "static_ref"
+      }
+    },
+    {
+      "id": "risk-013-power_pages_fetchxml_no_count",
+      "ruleId": "POWER_PAGES_FETCHXML_NO_COUNT",
+      "title": "Power Pages Liquid FetchXML query has no count or top limit",
+      "severity": "high",
+      "category": "performance",
+      "componentId": "power_page:contoso_partner_discounts.liquid",
+      "summary": "Unbounded FetchXML inside a public Power Pages Web Template can pull up to 5,000 rows per page request, causing severe portal throttling.",
+      "remediation": "Add explicit count=\"50\" or top=\"50\" pagination attributes to the <fetch> tag.",
+      "receipt": {
+        "file": "WebTemplates/contoso_partner_discounts.liquid",
+        "line": 5,
+        "excerpt": "<fetch>",
+        "evidenceType": "static_ref"
+      }
+    },
+    {
+      "id": "risk-023-flow_unmanaged_connection_ref",
+      "ruleId": "FLOW_UNMANAGED_CONNECTION_REF",
+      "title": "Cloud Flow \"Opportunity Discount Approval Flow\" references unpackaged Connection Reference (contoso_missing_connref_dev)",
+      "severity": "high",
+      "category": "alm",
+      "componentId": "cloud_flow:opportunitydiscountapprovalflow",
+      "summary": "Flow binds to connectionReferenceLogicalName \"contoso_missing_connref_dev\", which is missing from this solution's connectionreferences/ definitions and will cause missing-dependency import failures in Test/Prod.",
+      "remediation": "Add the Connection Reference component into the Power Platform solution and include it in deploymentSettings.json.",
+      "receipt": {
+        "file": "Workflows/OpportunityDiscountApprovalFlow.json",
+        "line": 9,
+        "excerpt": "\"connection\": { \"connectionReferenceLogicalName\": \"contoso_missing_connref_dev\" }",
+        "evidenceType": "declared"
+      }
+    },
+    {
       "id": "risk-009-unfiltered_dataverse_flow_trigger",
       "ruleId": "UNFILTERED_DATAVERSE_FLOW_TRIGGER",
       "title": "Power Automate Dataverse trigger has empty filteringattributes",
@@ -2920,13 +3209,13 @@
       "remediation": "Specify the exact comma-separated logical column names in \"Select columns\" (filteringattributes) on the Dataverse trigger.",
       "receipt": {
         "file": "Workflows/OpportunityDiscountApprovalFlow.json",
-        "line": 21,
+        "line": 22,
         "excerpt": "\"subscriptionRequest/filteringattributes\": \"\"",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "risk-014-custom_api_missing_plugin_type",
+      "id": "risk-017-custom_api_missing_plugin_type",
       "ruleId": "CUSTOM_API_MISSING_PLUGIN_TYPE",
       "title": "Custom API \"contoso_RecalculateCredit\" has no mapped plugin implementation in solution",
       "severity": "medium",
@@ -2942,7 +3231,7 @@
       }
     },
     {
-      "id": "risk-017-missing_publisher_prefix",
+      "id": "risk-020-missing_publisher_prefix",
       "ruleId": "MISSING_PUBLISHER_PREFIX",
       "title": "custom column \"new_legacyflag\" uses \"new_\" instead of publisher prefix \"contoso_\"",
       "severity": "medium",
@@ -2958,7 +3247,7 @@
       }
     },
     {
-      "id": "risk-016-security_role_global_delete",
+      "id": "risk-019-security_role_global_delete",
       "ruleId": "SECURITY_ROLE_GLOBAL_DELETE",
       "title": "Security Role \"Contoso Sales Approver\" grants Organization-wide Delete on opportunity",
       "severity": "medium",
@@ -2968,8 +3257,8 @@
       "remediation": "Apply least-privilege depth (User or Business Unit) or replace Delete with Deactivate/StateCode governance.",
       "receipt": {
         "file": "Roles/ContosoSalesApprover.xml",
-        "line": 7,
-        "excerpt": "<RolePrivilege name=\"prvDeleteopportunity\" level=\"Global\" />",
+        "line": 5,
+        "excerpt": "<RolePrivilege name=\"prvReadopportunity\" level=\"Global\" />",
         "evidenceType": "declared"
       }
     },
@@ -2990,7 +3279,7 @@
       }
     },
     {
-      "id": "risk-019-business_rule_js_conflict",
+      "id": "risk-022-business_rule_js_conflict",
       "ruleId": "BUSINESS_RULE_JS_CONFLICT",
       "title": "Business Rule \"Opportunity High Discount Requirement\" overlaps with client JS on opportunity.contoso_approvalstate",
       "severity": "medium",
@@ -3006,7 +3295,7 @@
       }
     },
     {
-      "id": "risk-018-business_rule_js_conflict",
+      "id": "risk-021-business_rule_js_conflict",
       "ruleId": "BUSINESS_RULE_JS_CONFLICT",
       "title": "Business Rule \"Opportunity High Discount Requirement\" overlaps with client JS on opportunity.discountpercentage",
       "severity": "medium",

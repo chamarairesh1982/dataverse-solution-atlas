@@ -25,7 +25,7 @@ export function writeSolutionAtlas(sourceDir, outDir) {
   fs.writeFileSync(atlasPath, atlasJson, 'utf8');
 
   const manifest = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     solutionUniqueName: atlas.solution.uniqueName,
     solutionVersion: atlas.solution.version,
     atlas: {
