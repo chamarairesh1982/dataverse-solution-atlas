@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generator": "dataverse-solution-atlas/1.4.0",
+  "generator": "dataverse-solution-atlas/1.4.1",
   "solution": {
     "uniqueName": "ContosoServicePortal",
     "displayName": "Contoso Service Portal Extension",

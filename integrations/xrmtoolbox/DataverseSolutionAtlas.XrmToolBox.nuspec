@@ -2,7 +2,7 @@
 <package>
   <metadata>
     <id>DataverseSolutionAtlas.XrmToolBox</id>
-    <version>1.4.0</version>
+    <version>1.4.1</version>
     <title>Dataverse Solution Atlas</title>
     <authors>Chamara Iresh</authors>
     <owners>Chamara</owners>
@@ -13,7 +13,7 @@
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <summary>Citation-first Dynamics 365 &amp; Dataverse Solution Knowledge Graph, Blast-Radius Explorer, Nested .msapp Analyzer &amp; 20-Rule ALM Auditor.</summary>
     <description>Inspect any Dynamics 365 / Power Platform solution directly from your connected XrmToolBox environment with 100% local privacy. Maps 18 component types (including recursive .msapp Canvas App DataSources &amp; Power Fx), runs 20 deterministic ALM/security rules (including live msdyn_componentlayer Active Unmanaged Layer detection), and exports Before/After Fix Recipes, SARIF 2.1.0, CSV, and CAB Markdown reports.</description>
-    <releaseNotes>v1.4.0: Initial XrmToolBox WebView2 plugin integrating the offline Dataverse Solution Atlas engine, ExportSolutionRequest loader, and live msdyn_componentlayer Active Layer override checks.</releaseNotes>
+    <releaseNotes>v1.4.1: Embedded NuGet README (docs/README.md), Git repository metadata, and explicit .NETFramework4.8 dependency group for clean XrmToolBox Tool Library publishing.</releaseNotes>
     <copyright>Copyright (c) 2026 Chamara Iresh</copyright>
     <tags>XrmToolBox Plugins Dataverse Dynamics365 PowerPlatform ALM BlastRadius KnowledgeGraph CanvasApps</tags>
     <dependencies>
