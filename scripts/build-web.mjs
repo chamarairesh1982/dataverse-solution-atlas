@@ -18,15 +18,28 @@ const DIST_LIB = path.join(DIST_DIR, 'lib');
 const PARSER_DIR = path.join(ROOT, 'src', 'parser');
 
 const SITE_URL = (process.env.ATLAS_SITE_URL || 'https://dataverse-solution-atlas.web.app').replace(/\/+$/, '');
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const ASSET_VER = encodeURIComponent(PKG.version || '1.1.0');
 
 fs.rmSync(DIST_DIR, { recursive: true, force: true });
 fs.mkdirSync(DIST_DATA, { recursive: true });
 fs.mkdirSync(DIST_LIB, { recursive: true });
 
-// 1. Copy web static assets
+// 1. Copy web static assets (auto-versioning CSS/JS/ESM imports for clean browser cache busting)
 for (const entry of fs.readdirSync(WEB_DIR, { withFileTypes: true })) {
-  if (entry.isFile()) {
-    fs.copyFileSync(path.join(WEB_DIR, entry.name), path.join(DIST_DIR, entry.name));
+  if (!entry.isFile()) continue;
+  const srcPath = path.join(WEB_DIR, entry.name);
+  const dstPath = path.join(DIST_DIR, entry.name);
+  if (entry.name === 'index.html') {
+    let html = fs.readFileSync(srcPath, 'utf8');
+    html = html.replace(/(href|src)="(\.\/(?:styles\.css|app\.js))(?:\?v=[^"]*)?"/g, `$1="$2?v=${ASSET_VER}"`);
+    fs.writeFileSync(dstPath, html, 'utf8');
+  } else if (entry.name === 'app.js') {
+    let js = fs.readFileSync(srcPath, 'utf8');
+    js = js.replace(/from\s+['"](\.\/lib\/[^'"]+\.mjs)(?:\?v=[^'"]*)?['"]/g, `from '$1?v=${ASSET_VER}'`);
+    fs.writeFileSync(dstPath, js, 'utf8');
+  } else {
+    fs.copyFileSync(srcPath, dstPath);
   }
 }
 
@@ -43,7 +56,9 @@ const BROWSER_MODULES = [
   'merge-atlases.mjs',
 ];
 for (const mod of BROWSER_MODULES) {
-  fs.copyFileSync(path.join(PARSER_DIR, mod), path.join(DIST_LIB, mod));
+  let code = fs.readFileSync(path.join(PARSER_DIR, mod), 'utf8');
+  code = code.replace(/from\s+['"](\.\/[^'"]+\.mjs)(?:\?v=[^'"]*)?['"]/g, `from '$1?v=${ASSET_VER}'`);
+  fs.writeFileSync(path.join(DIST_LIB, mod), code, 'utf8');
 }
 
 // 2. Build deterministic SHA-256 sample atlas + companion service atlas for Multi-Solution Portfolio demo

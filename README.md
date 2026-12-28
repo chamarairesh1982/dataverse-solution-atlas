@@ -12,7 +12,7 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 
 ---
 
-## What It Detects & Maps (v1.0.1)
+## What It Detects & Maps (v1.1.0)
 
 - **18 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges & `Formulas/*.xaml` calculated formula annotations), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules (including Microsoft `ClientActivities` XAML), Model-Driven App Modules, Canvas Apps, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
 - **Offline `.zip` / Folder Drop + Live Dataverse Web API v9.2 Connector:** Drop raw `make.powerapps.com` `.zip` exports or unpacked folders 100% browser-locally, OR pull live read-only org metadata via `node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName>`.
@@ -53,7 +53,7 @@ Read the complete 6-part handbook in **[`docs/wiki/Home.md`](docs/wiki/Home.md)*
 3. **[19 Built-In Rules & Custom Team Policies](docs/wiki/Rules-and-Custom-Policies.md)** — Full rule catalog + `dataverse-atlas.config.json` custom regex rules, overrides, and expiring CAB waivers.
 4. **[CI/CD: GitHub Actions (SARIF 2.1.0) & Azure DevOps](docs/wiki/CI-CD-GitHub-Actions-and-Azure-DevOps.md)** — Inline PR Code Scanning annotations, PR diff comments, and Azure DevOps pipeline template.
 5. **[MCP & AI Coding Agents Guide](docs/wiki/MCP-and-AI-Agents-Guide.md)** — All 9 read-only MCP tools for Claude Code, Codex, Antigravity, and Cursor.
-6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **18/18 automated test suites** + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
+6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **20/20 automated test suites** (all 19 rules positive + negative + Fix Recipes verified) + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
 
 | Official Microsoft CoE Solution (`CoEStarterKit-February2026`) | Packaging | Size | Parse Time | Nodes | Edges | Risks / SARIF |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |

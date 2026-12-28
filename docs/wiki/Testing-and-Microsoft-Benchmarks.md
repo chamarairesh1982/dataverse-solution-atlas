@@ -1,6 +1,6 @@
 # Testing Matrix & Official Microsoft CoE Benchmarks
 
-**Dataverse Solution Atlas (`v1.0.1`)** is verified against both **7 real, official Microsoft Power Platform Managed & Unmanaged `.zip` solutions** (from [`microsoft/coe-starter-kit`](https://github.com/microsoft/coe-starter-kit), `CoEStarterKit-February2026` release — up to **28.9 MB** and **1,914 components**) and an **18-suite zero-dependency automated test matrix** (`tests/atlas.test.mjs`).
+**Dataverse Solution Atlas (`v1.1.0`)** is verified against both **7 real, official Microsoft Power Platform Managed & Unmanaged `.zip` solutions** (from [`microsoft/coe-starter-kit`](https://github.com/microsoft/coe-starter-kit), `CoEStarterKit-February2026` release — up to **28.9 MB** and **1,914 components**) and a **20-suite zero-dependency automated test matrix** (`tests/atlas.test.mjs`) covering positive triggers, clean-file precision, and Fix Recipes across all 19 rules.
 
 [← Back to Wiki Home](Home.md)
 
@@ -39,7 +39,7 @@ Testing against real Microsoft solutions surfaced and permanently resolved four 
 
 ---
 
-## 2. Automated Test Suite Matrix (18/18 Suites Passing)
+## 2. Automated Test Suite Matrix (20/20 Suites Passing)
 
 Run the full automated test suite locally in under 2 seconds with zero setup:
 
@@ -67,6 +67,8 @@ node --test tests/atlas.test.mjs
 | 16 | End-to-End CLI Command Matrix | Spawns `node src/cli.mjs` across `build`, portfolio `build`, `audit --fail-on critical` (verifying exit code `2`), `report` (`md`, `csv`, `sarif`), `fix`, `diff`, `impact`, and `mermaid`. |
 | 17 | MCP Worker & HTTP Security Guardrails | Confirms rejection of HTTP `GET` (`405`), malformed JSON (`400` / `-32700`), oversized payloads (`413`), unknown JSON-RPC methods (`-32601`), and unknown MCP tools (`isError: true`). |
 | 18 | Complete 19-Rule Fix Recipe Coverage | Iterates all 19 built-in rule IDs to verify every rule returns non-empty Before/After code patches and an AI Refactor Prompt. |
+| 19 | All 19 Built-In Rules Positive & Negative Trigger Matrix | Triggers every single one of Rules #1–#19 on synthetic violations with exact `file:line` receipts AND verifies **0 false positives** (`100/100` ALM score) on a clean counterpart solution. |
+| 20 | Managed/Unmanaged Transitions & Full Report Roundtrip | Verifies `unmanaged_to_managed`, `managed_to_unmanaged_warning`, and `unchanged` transitions alongside OASIS SARIF 2.1.0, CSV, and Markdown CAB report roundtrips. |
 
 ---
 

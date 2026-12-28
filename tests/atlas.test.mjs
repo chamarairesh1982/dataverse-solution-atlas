@@ -796,3 +796,349 @@ test('all 19 built-in rules produce non-empty Before/After Fix Recipes and AI Re
     assert.ok(recipe.aiRefactorPrompt.includes(ruleId), `Missing ruleId in AI prompt for ${ruleId}`);
   }
 });
+
+test('all 19 built-in rules fire accurately on synthetic violations and produce zero false positives on clean solution', () => {
+  // 1. Trigger all 18 single-solution rules + Rule #19 via 2-solution portfolio merge
+  const dirtyEntries = [
+    {
+      path: 'Other/Solution.xml',
+      content: `<?xml version="1.0" encoding="utf-8"?>
+<ImportExportXml>
+  <SolutionManifest>
+    <UniqueName>DirtyAll19Solution</UniqueName>
+    <LocalizedNames><LocalizedName description="Dirty All 19" languagecode="1033" /></LocalizedNames>
+    <Version>1.0.0.0</Version>
+    <Managed>0</Managed>
+    <Publisher>
+      <UniqueName>contoso</UniqueName>
+      <CustomizationPrefix>contoso</CustomizationPrefix>
+    </Publisher>
+  </SolutionManifest>
+</ImportExportXml>`,
+    },
+    {
+      path: 'Entities/contoso_deal/Entity.xml',
+      content: `<Entity>
+  <Name LocalizedName="Deal">contoso_deal</Name>
+  <EntityInfo><entity Name="contoso_deal"><attributes>
+    <attribute PhysicalName="contoso_discount"><Type>decimal</Type><displaynames><displayname description="Discount" languagecode="1033" /></displaynames></attribute>
+    <attribute PhysicalName="new_leakedfield"><Type>nvarchar</Type><displaynames><displayname description="Leaked Field" languagecode="1033" /></displaynames></attribute>
+  </attributes></entity></EntityInfo>
+</Entity>`,
+    },
+    {
+      path: 'Entities/contoso_deal/RibbonDiff.xml',
+      content: `<RibbonDiffXml>
+  <CommandDefinitions>
+    <CommandDefinition Id="contoso.deal.ApproveCmd">
+      <Actions><JavaScriptFunction FunctionName="approve" Library="$webresource:contoso_missing_ribbon.js" /></Actions>
+    </CommandDefinition>
+  </CommandDefinitions>
+</RibbonDiffXml>`,
+    },
+    {
+      path: 'SdkMessageProcessingSteps/unfiltered.xml',
+      content: `<SdkMessageProcessingStep Name="UnfilteredUpdate">
+  <SdkMessageName>Update</SdkMessageName>
+  <PrimaryEntity>contoso_deal</PrimaryEntity>
+  <PluginTypeName>Contoso.Plugins.DealValidator</PluginTypeName>
+  <Stage>20</Stage>
+  <Mode>0</Mode>
+  <FilteringAttributes></FilteringAttributes>
+</SdkMessageProcessingStep>`,
+    },
+    {
+      path: 'Plugins/DealValidator.cs',
+      content: `using System;
+using System.Net.Http;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
+namespace Contoso.Plugins {
+  public class DealValidator : IPlugin {
+    public void Execute(IServiceProvider sp) {
+      var svc = (IOrganizationService)sp.GetService(typeof(IOrganizationService));
+      var cols = new ColumnSet(true);
+      var q = new QueryExpression("contoso_deal");
+      var client = new HttpClient();
+      var url = "https://contosodev.crm4.dynamics.com/api/data/v9.2/contoso_deals";
+      var id = new Guid("11111111-2222-3333-4444-555555555555");
+      var opt = new OptionSetValue(100000001);
+      if (opt.Value == 100000001) { throw new InvalidPluginExecutionException("blocked"); }
+    }
+  }
+}`,
+    },
+    {
+      path: 'Workflows/SelfLoopFlow.json',
+      content: JSON.stringify({
+        properties: {
+          displayName: 'Deal Self-Loop Flow',
+          connectionReferences: {
+            shared_commondataserviceforapps: {
+              connection: { connectionReferenceLogicalName: 'contoso_missingconnref' },
+            },
+          },
+          definition: {
+            triggers: {
+              When_deal_updated: {
+                type: 'OpenApiConnectionWebhook',
+                inputs: {
+                  parameters: {
+                    'subscriptionRequest/entityname': 'contoso_deal',
+                    'subscriptionRequest/message': 3,
+                    'subscriptionRequest/filteringattributes': '',
+                  },
+                },
+              },
+            },
+            actions: {
+              Update_deal_back: {
+                type: 'OpenApiConnection',
+                inputs: {
+                  host: { operationId: 'UpdateRecord' },
+                  parameters: {
+                    entityName: 'contoso_deals',
+                    'item/contoso_discount': 10,
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+    },
+    {
+      path: 'Workflows/DiscountRule.xaml',
+      content: `<Activity xmlns:mxswa="clr-namespace:Microsoft.Xrm.Sdk.Workflow.Activities;assembly=Microsoft.Xrm.Sdk.Workflow">
+  <BusinessRule UniqueName="contoso_discount_rule" Name="Discount Rule" PrimaryEntity="contoso_deal" Scope="Entity">
+    <mxswa:SetFieldRequiredLevel AttributeName="contoso_discount" />
+  </BusinessRule>
+</Activity>`,
+    },
+    {
+      path: 'WebResources/contoso_deal_form.js',
+      content: `function onLoad() {
+  var d = Xrm.Page.getAttribute("contoso_discount").getValue();
+  return d;
+}`,
+    },
+    {
+      path: 'customapis/contoso_orphanapi/customapi.xml',
+      content: `<customapi uniquename="contoso_orphanapi">
+  <displayname default="Orphan API" />
+  <boundentitylogicalname>contoso_deal</boundentitylogicalname>
+  <plugintypename>Contoso.Plugins.DoesNotExistPlugin</plugintypename>
+</customapi>`,
+    },
+    {
+      path: 'Roles/AdminRole.xml',
+      content: `<Role id="{aaaa1111-1111-1111-1111-111111111111}" name="Deal Super Admin">
+  <RolePrivileges>
+    <RolePrivilege name="prvDeletecontoso_deal" level="Global" />
+  </RolePrivileges>
+</Role>`,
+    },
+    {
+      path: 'powerpagecomponents/PortalList.liquid',
+      content: `{% fetchxml deals %}
+<fetch>
+  <entity name="contoso_deal"><attribute name="contoso_discount" /></entity>
+</fetch>
+{% endfetchxml %}
+<div>Hello {{ request.params["q"] }}</div>`,
+    },
+  ];
+
+  const toMap = (arr) => new Map(arr.map((e) => [e.path, e.content]));
+  const dirtyAtlas = buildSolutionAtlasFromFiles(toMap(dirtyEntries), 'dirty-all-19');
+  const secondLayerAtlas = buildSolutionAtlasFromFiles(
+    toMap([
+      {
+        path: 'Other/Solution.xml',
+        content: `<ImportExportXml><SolutionManifest><UniqueName>LayerTwoSolution</UniqueName><Version>2.0.0.0</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>`,
+      },
+      {
+        path: 'Entities/contoso_deal/Entity.xml',
+        content: `<Entity><Name LocalizedName="Deal">contoso_deal</Name><EntityInfo><entity Name="contoso_deal"><attributes><attribute PhysicalName="contoso_discount"><Type>decimal</Type></attribute></attributes></entity></EntityInfo></Entity>`,
+      },
+    ]),
+    'layer-two'
+  );
+
+  const merged = mergeSolutionAtlases([dirtyAtlas, secondLayerAtlas]);
+  const firedRules = new Set(merged.risks.map((f) => f.ruleId));
+
+  const expectedAll19 = [
+    'UNFILTERED_UPDATE_PLUGIN',
+    'SYNC_HTTP_IN_PLUGIN',
+    'HARDCODED_ENVIRONMENT_URL',
+    'FLOW_INFINITE_LOOP_RISK',
+    'COLUMNSET_ALL_COLUMNS',
+    'RETRIEVEMULTIPLE_NO_TOPCOUNT',
+    'HARDCODED_VALIDATION',
+    'HARDCODED_GUID',
+    'UNFILTERED_DATAVERSE_FLOW_TRIGGER',
+    'RIBBON_ORPHAN_WEBRESOURCE',
+    'FLOW_UNMANAGED_CONNECTION_REF',
+    'POWER_PAGES_FETCHXML_NO_COUNT',
+    'POWER_PAGES_LIQUID_UNESCAPED_OUTPUT',
+    'DEPRECATED_XRM_PAGE',
+    'CUSTOM_API_MISSING_PLUGIN_TYPE',
+    'SECURITY_ROLE_GLOBAL_DELETE',
+    'MISSING_PUBLISHER_PREFIX',
+    'BUSINESS_RULE_JS_CONFLICT',
+    'CROSS_SOLUTION_LAYER_COLLISION',
+  ];
+
+  for (const ruleId of expectedAll19) {
+    assert.ok(firedRules.has(ruleId), `Expected rule ${ruleId} to fire on synthetic violation`);
+  }
+
+  // 2. Clean counterpart must produce zero false positives across all rules
+  const cleanEntries = [
+    {
+      path: 'Other/Solution.xml',
+      content: `<ImportExportXml><SolutionManifest><UniqueName>CleanSolution</UniqueName><Version>1.0.0.0</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>`,
+    },
+    {
+      path: 'Entities/contoso_deal/Entity.xml',
+      content: `<Entity>
+  <Name LocalizedName="Deal">contoso_deal</Name>
+  <EntityInfo><entity Name="contoso_deal"><attributes>
+    <attribute PhysicalName="contoso_discount"><Type>decimal</Type></attribute>
+  </attributes></entity></EntityInfo>
+</Entity>`,
+    },
+    {
+      path: 'Entities/contoso_deal/RibbonDiff.xml',
+      content: `<RibbonDiffXml>
+  <CommandDefinitions>
+    <CommandDefinition Id="contoso.deal.CleanCmd">
+      <Actions><JavaScriptFunction FunctionName="cleanFn" Library="$webresource:contoso_clean.js" /></Actions>
+    </CommandDefinition>
+  </CommandDefinitions>
+</RibbonDiffXml>`,
+    },
+    {
+      path: 'connectionreferences/contoso_cdscref/connectionreference.xml',
+      content: `<connectionreference connectionreferencelogicalname="contoso_cdscref"><connectionreferencedisplayname>Dataverse Ref</connectionreferencedisplayname></connectionreference>`,
+    },
+    {
+      path: 'SdkMessageProcessingSteps/filtered.xml',
+      content: `<SdkMessageProcessingStep Name="FilteredUpdate">
+  <SdkMessageName>Update</SdkMessageName>
+  <PrimaryEntity>contoso_deal</PrimaryEntity>
+  <PluginTypeName>Contoso.Plugins.CleanPlugin</PluginTypeName>
+  <Stage>20</Stage><Mode>0</Mode>
+  <FilteringAttributes>contoso_discount</FilteringAttributes>
+</SdkMessageProcessingStep>`,
+    },
+    {
+      path: 'Plugins/CleanPlugin.cs',
+      content: `using System;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
+namespace Contoso.Plugins {
+  public class CleanPlugin : IPlugin {
+    public void Execute(IServiceProvider sp) {
+      // Do not use Xrm.Page or https://dev.crm4.dynamics.com in comments
+      var q = new QueryExpression("contoso_deal") { TopCount = 25, ColumnSet = new ColumnSet("contoso_discount") };
+    }
+  }
+}`,
+    },
+    {
+      path: 'WebResources/contoso_clean.js',
+      content: `// Avoid Xrm.Page — always use formContext
+function cleanFn(executionContext) {
+  const formContext = executionContext.getFormContext();
+  return formContext.getAttribute("contoso_discount").getValue();
+}`,
+    },
+    {
+      path: 'Workflows/CleanFlow.json',
+      content: JSON.stringify({
+        properties: {
+          displayName: 'Clean Filtered Flow',
+          connectionReferences: {
+            shared_cds: { connection: { connectionReferenceLogicalName: 'contoso_cdscref' } },
+          },
+          definition: {
+            triggers: {
+              When_updated: {
+                type: 'OpenApiConnectionWebhook',
+                inputs: {
+                  parameters: {
+                    'subscriptionRequest/entityname': 'contoso_deal',
+                    'subscriptionRequest/message': 3,
+                    'subscriptionRequest/filteringattributes': 'contoso_discount',
+                  },
+                },
+              },
+            },
+            actions: {},
+          },
+        },
+      }),
+    },
+    {
+      path: 'customapis/contoso_cleanapi/customapi.xml',
+      content: `<customapi uniquename="contoso_cleanapi"><displayname default="Clean API" /><plugintypename>Contoso.Plugins.CleanPlugin</plugintypename></customapi>`,
+    },
+    {
+      path: 'Roles/LeastPrivilegeRole.xml',
+      content: `<Role id="{bbbb1111-1111-1111-1111-111111111111}" name="Deal User"><RolePrivileges><RolePrivilege name="prvDeletecontoso_deal" level="Basic" /></RolePrivileges></Role>`,
+    },
+    {
+      path: 'powerpagecomponents/CleanPortal.liquid',
+      content: `{% fetchxml deals %}<fetch count="50"><entity name="contoso_deal"><attribute name="contoso_discount" /></entity></fetch>{% endfetchxml %}<div>{{ request.params["q"] | escape }}</div>`,
+    },
+  ];
+
+  const cleanAtlas = buildSolutionAtlasFromFiles(toMap(cleanEntries), 'clean-solution');
+  assert.equal(
+    cleanAtlas.risks.length,
+    0,
+    `Expected 0 false positives on clean solution, got: ${cleanAtlas.risks.map((f) => f.ruleId).join(', ')}`
+  );
+  assert.equal(cleanAtlas.stats.riskSummary.almReadinessScore, 100);
+});
+
+test('diffAtlases handles all Managed/Unmanaged transitions and report exporters roundtrip cleanly', () => {
+  const makeSnap = (managed, version) =>
+    buildSolutionAtlasFromFiles(
+      new Map([
+        [
+          'Other/Solution.xml',
+          `<ImportExportXml><SolutionManifest><UniqueName>TransitionSol</UniqueName><Version>${version}</Version><Managed>${managed ? 1 : 0}</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>`,
+        ],
+        [
+          'Entities/contoso_item/Entity.xml',
+          `<Entity><Name LocalizedName="Item, &quot;Quoted&quot;">contoso_item</Name><EntityInfo><entity Name="contoso_item"><attributes><attribute PhysicalName="new_badprefix"><Type>nvarchar</Type></attribute></attributes></entity></EntityInfo></Entity>`,
+        ],
+      ]),
+      `snap-${managed}-${version}`
+    );
+
+  const u1 = makeSnap(false, '1.0.0.0');
+  const u2 = makeSnap(false, '1.1.0.0');
+  const m1 = makeSnap(true, '1.1.0.0');
+  const m2 = makeSnap(true, '1.2.0.0');
+
+  assert.equal(diffAtlases(u1, m1).managedTransition, 'unmanaged_to_managed');
+  assert.equal(diffAtlases(m1, u2).managedTransition, 'managed_to_unmanaged_warning');
+  assert.equal(diffAtlases(m1, m2).managedTransition, 'unchanged');
+  assert.equal(diffAtlases(u1, u2).managedTransition, 'unchanged');
+
+  const sarif = JSON.parse(exportAuditSarif(m1));
+  assert.equal(sarif.version, '2.1.0');
+  assert.equal(sarif.runs[0].results.length, 1);
+
+  const csv = exportAuditCsv(m1);
+  assert.ok(csv.includes('MISSING_PUBLISHER_PREFIX'));
+  assert.ok(csv.split('\n').length >= 2);
+
+  const md = exportAuditMarkdown(m1);
+  assert.ok(md.includes('TransitionSol'));
+  assert.ok(md.includes('MISSING_PUBLISHER_PREFIX'));
+});

@@ -6,11 +6,11 @@
   <title>Dataverse Solution Atlas · Dependency Graph &amp; ALM Risk Auditor</title>
   <meta name="description" content="Citation-first Microsoft Dynamics 365 &amp; Dataverse Solution Knowledge Graph, Blast-Radius Impact Explorer, and ALM Risk Auditor.">
   <meta property="og:title" content="Dataverse Solution Atlas · Dynamics 365 Dependency Graph &amp; ALM Auditor">
-  <meta property="og:description" content="Inspect Dynamics 365 &amp; Dataverse unpacked solutions with citation-pinned blast-radius analysis, 8 ALM/hardcoded-validation rules, and read-only MCP.">
+  <meta property="og:description" content="Inspect Dynamics 365 &amp; Dataverse unpacked solutions or .zip exports with citation-pinned blast-radius analysis, 19 ALM/security rules, 18 component types, and 9 read-only MCP tools.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="./og-card.svg">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=1.1.0">
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to workspace</a>
@@ -43,6 +43,7 @@
       <button type="button" id="portfolio-demo-btn" class="icon-btn" title="Merge 2 sample Dynamics 365 solutions to inspect cross-solution layer collisions">🧩 Portfolio (2)</button>
       <button type="button" id="download-atlas-btn" class="icon-btn" title="Download the current atlas.json for your local MCP server">⬇ JSON</button>
       <button type="button" id="reset-sample-btn" class="icon-btn" hidden title="Switch back to the built-in ContosoSalesGovernance sample">↺ Sample</button>
+      <a class="icon-btn" href="https://github.com/chamarairesh1982/dataverse-solution-atlas/blob/main/docs/wiki/Home.md" target="_blank" rel="noopener noreferrer" title="Open the 7-page Usage Wiki &amp; Microsoft CoE Benchmarks">📖 Wiki</a>
       <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Blueprint Dark / Engineering Paper Light">☀ Light</button>
     </div>
   </header>
@@ -107,7 +108,9 @@
         </div>
 
         <footer class="canvas-footer" id="scope-footer">
-          Every edge carries a primary file:line receipt. Static scope excludes runtime Dataverse data and unmanaged hotfix layers.
+          Every edge carries a primary file:line receipt. Static scope excludes runtime Dataverse data and unmanaged hotfix layers. ·
+          <a href="https://github.com/chamarairesh1982/dataverse-solution-atlas/blob/main/docs/wiki/Home.md" target="_blank" rel="noopener noreferrer">Usage Wiki</a> ·
+          <a href="https://github.com/chamarairesh1982/dataverse-solution-atlas/blob/main/docs/wiki/Testing-and-Microsoft-Benchmarks.md" target="_blank" rel="noopener noreferrer">Microsoft CoE Benchmarks</a>
         </footer>
       </section>
 
@@ -239,6 +242,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=1.1.0"></script>
 </body>
 </html>
