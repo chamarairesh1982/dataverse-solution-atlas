@@ -54,7 +54,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     blastDepth: 2,
     riskSeverity: 'all',
     lastDiff: null,
-    viewBox: { x: -30, y: -20, w: 1320, h: 680 },
+    viewBox: { x: -30, y: -20, w: 1320, h: 740 },
     positions: new Map(),
   };
 
@@ -689,12 +689,18 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       state.lastDiff = diff;
       $('#copy-pr-md').hidden = false;
       const sign = diff.almScoreDelta > 0 ? `+${diff.almScoreDelta}` : String(diff.almScoreDelta);
+      const transLabels = {
+        unchanged: 'Unchanged',
+        unmanaged_to_managed: 'Unmanaged → Managed',
+        managed_to_unmanaged_warning: 'Managed → Unmanaged ⚠',
+      };
+      const transLabel = transLabels[diff.managedTransition] || diff.managedTransition;
       $('#diff-summary').innerHTML = `
         <div class="stat-card"><strong>${diff.base.almReadinessScore} → ${diff.target.almReadinessScore} (${sign})</strong><span>ALM Score Delta</span></div>
         <div class="stat-card"><strong>+${diff.counts.addedNodes} / −${diff.counts.removedNodes}</strong><span>Components</span></div>
         <div class="stat-card"><strong style="color:var(--critical)">+${diff.counts.newRisks}</strong><span>New Risks</span></div>
         <div class="stat-card"><strong style="color:var(--ok)">−${diff.counts.resolvedRisks}</strong><span>Resolved Risks</span></div>
-        <div class="stat-card"><strong>${escapeHtml(diff.managedTransition)}</strong><span>Layer Transition</span></div>
+        <div class="stat-card"><strong>${escapeHtml(transLabel)}</strong><span>Layer Transition</span></div>
       `;
 
       const blocks = [];
@@ -947,7 +953,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     $('#zoom-in').addEventListener('click', () => zoomBy(0.84));
     $('#zoom-out').addEventListener('click', () => zoomBy(1.18));
     $('#zoom-reset').addEventListener('click', () => {
-      state.viewBox = { x: -30, y: -20, w: 1320, h: 680 };
+      state.viewBox = { x: -30, y: -20, w: 1320, h: 740 };
       renderGraph();
     });
 
