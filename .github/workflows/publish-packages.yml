@@ -87,13 +87,16 @@ jobs:
         if: github.event_name == 'release' || inputs.publish_nuget == true
         shell: pwsh
         run: |
-          dotnet nuget push "release-packages/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          $nupkg = (Get-ChildItem release-packages -Filter "*.nupkg" | Select-Object -First 1).FullName
+          if (-not $nupkg) { throw "No .nupkg found in release-packages" }
+          dotnet nuget push "$nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
       - name: Publish VS Code Extension to Visual Studio Marketplace (OIDC — ChamaraIresh)
         if: github.event_name == 'release' || inputs.publish_vscode == true
         shell: pwsh
         run: |
-          $vsix = (Get-ChildItem release-packages/*.vsix | Select-Object -First 1).FullName
+          $vsix = (Get-ChildItem release-packages -Filter "*.vsix" | Select-Object -First 1).FullName
+          if (-not $vsix) { throw "No .vsix found in release-packages" }
           npx -y @vscode/vsce publish --packagePath "$vsix" --oidc --skip-duplicate
 
       - name: Publish CLI & MCP Package to npmjs.com
