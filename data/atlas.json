@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generator": "dataverse-solution-atlas/1.0.0",
+  "generator": "dataverse-solution-atlas/1.0.1",
   "solution": {
     "uniqueName": "ContosoSalesGovernance",
     "displayName": "Contoso Sales Governance & Discount Control",
@@ -68,8 +68,8 @@
       "receipts": [
         {
           "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml",
-          "line": 3,
-          "excerpt": "<UniqueName>contoso_SalesGovernanceHub</UniqueName>",
+          "line": 2,
+          "excerpt": "<AppModule>",
           "evidenceType": "declared"
         }
       ],
@@ -1387,7 +1387,7 @@
   ],
   "edges": [
     {
-      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:account@AppModules/contoso_SalesGovernanceHub/AppModule.xml:8",
+      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:account@AppModules/contoso_SalesGovernanceHub/AppModule.xml:7",
       "from": "app_module:contoso_salesgovernancehub",
       "to": "table:account",
       "relation": "exposes_table",
@@ -1395,13 +1395,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml",
-        "line": 8,
-        "excerpt": "<AppModuleComponent type=\"1\" schemaName=\"account\" />",
+        "line": 7,
+        "excerpt": "<AppModuleComponents>",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:contoso_approvalrequest@AppModules/contoso_SalesGovernanceHub/AppModule.xml:10",
+      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:contoso_approvalrequest@AppModules/contoso_SalesGovernanceHub/AppModule.xml:9",
       "from": "app_module:contoso_salesgovernancehub",
       "to": "table:contoso_approvalrequest",
       "relation": "exposes_table",
@@ -1409,13 +1409,13 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml",
-        "line": 10,
-        "excerpt": "<AppModuleComponent type=\"1\" schemaName=\"contoso_approvalrequest\" />",
+        "line": 9,
+        "excerpt": "<AppModuleComponent type=\"1\" schemaName=\"opportunity\" />",
         "evidenceType": "declared"
       }
     },
     {
-      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:opportunity@AppModules/contoso_SalesGovernanceHub/AppModule.xml:9",
+      "id": "app_module:contoso_salesgovernancehub--exposes_table-->table:opportunity@AppModules/contoso_SalesGovernanceHub/AppModule.xml:8",
       "from": "app_module:contoso_salesgovernancehub",
       "to": "table:opportunity",
       "relation": "exposes_table",
@@ -1423,8 +1423,8 @@
       "evidenceType": "declared",
       "receipt": {
         "file": "AppModules/contoso_SalesGovernanceHub/AppModule.xml",
-        "line": 9,
-        "excerpt": "<AppModuleComponent type=\"1\" schemaName=\"opportunity\" />",
+        "line": 8,
+        "excerpt": "<AppModuleComponent type=\"1\" schemaName=\"account\" />",
         "evidenceType": "declared"
       }
     },

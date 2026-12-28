@@ -18,6 +18,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     pcf_control: { label: 'PCF Controls', lane: 0, colorVar: '--type-pcf_control' },
     business_rule: { label: 'Business Rules', lane: 0, colorVar: '--type-business_rule' },
     app_module: { label: 'App Modules', lane: 0, colorVar: '--type-app_module' },
+    canvas_app: { label: 'Canvas Apps', lane: 0, colorVar: '--type-app_module' },
     power_page: { label: 'Power Pages', lane: 0, colorVar: '--type-power_page' },
     table: { label: 'Tables', lane: 1, colorVar: '--type-table' },
     field: { label: 'Columns', lane: 1, colorVar: '--type-field' },

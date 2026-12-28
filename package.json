@@ -1,6 +1,6 @@
 {
   "name": "dataverse-solution-atlas",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "type": "module",
   "description": "Citation-first Microsoft Dynamics 365 & Dataverse Solution Knowledge Graph, ALM/Hardcoded-Validation Risk Auditor, Blast-Radius Explorer, and Read-Only MCP Server.",

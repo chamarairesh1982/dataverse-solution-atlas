@@ -127,6 +127,7 @@ export function createAtlasEngineFromData(atlas) {
               'business_rule',
               'web_resource',
               'app_module',
+              'canvas_app',
               'power_page',
               'connection_reference',
               'service_endpoint',

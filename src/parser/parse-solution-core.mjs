@@ -13,6 +13,7 @@ import {
   makeReceipt,
   normalizeRelPath,
   slugify,
+  stripBom,
 } from './xml-utils.mjs';
 
 const STAGE_LABELS = {
@@ -78,7 +79,7 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     const ext = getExt(relPath);
     files.push({ relPath, ext });
     if (['.xml', '.xaml', '.json', '.cs', '.js', '.ts', '.liquid', '.html'].includes(ext)) {
-      fileContents.set(relPath, String(content));
+      fileContents.set(relPath, stripBom(content));
     }
   }
   files.sort((a, b) => a.relPath.localeCompare(b.relPath));
@@ -870,12 +871,34 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     }
   }
 
-  // 9. Parse Business Process Flows & Business Rules (*.xaml)
+  // 9. Parse Business Process Flows, Business Rules & Calculated Formulas (*.xaml)
   const xamlFiles = files.filter((f) => f.ext === '.xaml');
 
   for (const xf of xamlFiles) {
     const xaml = fileContents.get(xf.relPath);
-    const isBusinessRule = /<[\w:]*BusinessRule\b/i.test(xaml) || /businessrule/i.test(xf.relPath);
+
+    // 9a. Dataverse Calculated / Rollup field formulas live under Formulas/<entity>-<field>.xaml
+    if (/(^|\/)formulas\/[^/]+\.xaml$/i.test(xf.relPath)) {
+      const base = getBaseName(xf.relPath, '.xaml');
+      const dashIdx = base.indexOf('-');
+      if (dashIdx > 0) {
+        const ent = base.slice(0, dashIdx).toLowerCase();
+        const col = base.slice(dashIdx + 1).toLowerCase();
+        const fieldId = `field:${ent}.${col}`;
+        if (nodes.has(fieldId)) {
+          const rec = makeReceipt(xf.relPath, xaml, 0, 'declared');
+          const fnNode = nodes.get(fieldId);
+          fnNode.metadata.hasCalculatedFormula = true;
+          fnNode.receipts.push(rec);
+        }
+      }
+      continue;
+    }
+
+    const isBusinessRule =
+      /<[\w:]*BusinessRule\b/i.test(xaml) ||
+      /Microsoft\.Crm\.Workflow\.ClientActivities/i.test(xaml) ||
+      /businessrule/i.test(xf.relPath);
 
     if (isBusinessRule) {
       rawSources.push({ relPath: xf.relPath, kind: 'business_rule', content: xaml });
@@ -1039,11 +1062,15 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     }
   }
 
-  // 11. Parse RibbonDiffXml
-  const ribbonFiles = files.filter((f) => /ribbondiff\.xml$/i.test(f.relPath));
+  // 11. Parse RibbonDiffXml (Entities/*/RibbonDiff.xml OR monolithic customizations.xml)
+  const ribbonFiles = files.filter(
+    (f) => /ribbondiff\.xml$/i.test(f.relPath) || /(^|\/)customizations\.xml$/i.test(f.relPath)
+  );
   for (const rf of ribbonFiles) {
     const xml = fileContents.get(rf.relPath);
-    rawSources.push({ relPath: rf.relPath, kind: 'ribbon_diff', content: xml });
+    if (!/(^|\/)customizations\.xml$/i.test(rf.relPath)) {
+      rawSources.push({ relPath: rf.relPath, kind: 'ribbon_diff', content: xml });
+    }
     const entityMatch = /(?:^|\/)entities\/([^/]+)\/ribbondiff\.xml$/i.exec(rf.relPath);
     const parentTable = entityMatch ? entityMatch[1].toLowerCase() : null;
 
@@ -1140,39 +1167,72 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     }
   }
 
-  // 13. Parse Model-Driven App Modules (AppModules/**/AppModule.xml)
-  const appModuleFiles = files.filter((f) => /appmodule\.xml$/i.test(f.relPath));
+  // 13. Parse Model-Driven App Modules (AppModules/**/AppModule.xml OR monolithic customizations.xml)
+  const appModuleFiles = files.filter(
+    (f) => /appmodule\.xml$/i.test(f.relPath) || /(^|\/)customizations\.xml$/i.test(f.relPath)
+  );
   for (const amf of appModuleFiles) {
     const xml = fileContents.get(amf.relPath);
-    rawSources.push({ relPath: amf.relPath, kind: 'app_module', content: xml });
-    const uNameTag = extractFirstTag(xml, 'UniqueName');
-    const locTag = extractSelfClosingTags(xml, 'LocalizedName')[0];
-    const uniqueName = (uNameTag && uNameTag.text) || getParentDirName(amf.relPath);
-    const displayName = (locTag && extractAttr(locTag.attrs, 'description')) || uniqueName;
-    const appId = `app_module:${slugify(uniqueName)}`;
-    const appReceipt = makeReceipt(amf.relPath, xml, uNameTag ? uNameTag.index : 0, 'declared');
-
-    const compTags = extractSelfClosingTags(xml, 'AppModuleComponent');
-    const exposedTables = [];
-    for (const ct of compTags) {
-      const compType = extractAttr(ct.attrs, 'type');
-      const schemaName = (extractAttr(ct.attrs, 'schemaName') || '').toLowerCase();
-      if (compType === '1' && schemaName && knownTables.has(schemaName)) {
-        exposedTables.push(schemaName);
-        addEdge(appId, `table:${schemaName}`, 'exposes_table', makeReceipt(amf.relPath, xml, ct.index, 'declared'), 'app module table');
-      }
+    if (!/(^|\/)customizations\.xml$/i.test(amf.relPath)) {
+      rawSources.push({ relPath: amf.relPath, kind: 'app_module', content: xml });
     }
+    const appBlocks = extractAllTags(xml, 'AppModule');
+    for (const blk of appBlocks) {
+      const uNameTag = extractFirstTag(blk.text, 'UniqueName');
+      const locTag = extractSelfClosingTags(blk.text, 'LocalizedName')[0];
+      const uniqueName = (uNameTag && uNameTag.text) || getParentDirName(amf.relPath);
+      if (!uniqueName || uniqueName === 'customizations.xml') continue;
+      const displayName = (locTag && extractAttr(locTag.attrs, 'description')) || uniqueName;
+      const appId = `app_module:${slugify(uniqueName)}`;
+      const appReceipt = makeReceipt(amf.relPath, xml, blk.index + (uNameTag ? uNameTag.index : 0), 'declared');
 
-    addNode({
-      id: appId,
-      urn: `dataverse:app_module/${slugify(uniqueName)}`,
-      type: 'app_module',
-      name: uniqueName,
-      displayName: `${displayName} (App)`,
-      layer: 'client_ui',
-      metadata: { uniqueName, exposedTables, file: amf.relPath },
-      receipts: [appReceipt],
-    });
+      const compTags = extractSelfClosingTags(blk.text, 'AppModuleComponent');
+      const exposedTables = [];
+      for (const ct of compTags) {
+        const compType = extractAttr(ct.attrs, 'type');
+        const schemaName = (extractAttr(ct.attrs, 'schemaName') || '').toLowerCase();
+        if (compType === '1' && schemaName && knownTables.has(schemaName)) {
+          exposedTables.push(schemaName);
+          addEdge(appId, `table:${schemaName}`, 'exposes_table', makeReceipt(amf.relPath, xml, blk.index + ct.index, 'declared'), 'app module table');
+        }
+      }
+
+      addNode({
+        id: appId,
+        urn: `dataverse:app_module/${slugify(uniqueName)}`,
+        type: 'app_module',
+        name: uniqueName,
+        displayName: `${displayName} (App)`,
+        layer: 'client_ui',
+        metadata: { uniqueName, exposedTables, file: amf.relPath },
+        receipts: [appReceipt],
+      });
+    }
+  }
+
+  // 13b. Parse Canvas Apps (<CanvasApp> in customizations.xml or CanvasApps/*.msapp)
+  const canvasSources = files.filter((f) => /(^|\/)customizations\.xml$/i.test(f.relPath));
+  for (const cf of canvasSources) {
+    const xml = fileContents.get(cf.relPath);
+    const canvasBlocks = extractAllTags(xml, 'CanvasApp');
+    for (const cb of canvasBlocks) {
+      const nameTag = extractFirstTag(cb.text, 'Name');
+      const dispTag = extractFirstTag(cb.text, 'DisplayName');
+      const uniqueName = nameTag ? nameTag.text.trim() : '';
+      if (!uniqueName) continue;
+      const caId = `canvas_app:${slugify(uniqueName)}`;
+      const rec = makeReceipt(cf.relPath, xml, cb.index, 'declared');
+      addNode({
+        id: caId,
+        urn: `dataverse:canvas_app/${slugify(uniqueName)}`,
+        type: 'canvas_app',
+        name: uniqueName,
+        displayName: `${(dispTag && dispTag.text) || uniqueName} (Canvas)`,
+        layer: 'client_ui',
+        metadata: { uniqueName, file: cf.relPath },
+        receipts: [rec],
+      });
+    }
   }
 
   // 14. Parse Power Pages Web Templates (*.liquid / WebTemplates/*.html)

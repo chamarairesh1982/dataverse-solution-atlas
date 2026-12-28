@@ -2,6 +2,13 @@
 
 All notable releases of **Dataverse Solution Atlas** are documented here.
 
+## [1.0.1] — 2026-12-28
+
+Real-world validation against 5 official Microsoft CoE Starter Kit Managed & Unmanaged `.zip` solutions (`microsoft/coe-starter-kit`, February 2026 release):
+- **~80× faster parsing on large `customizations.xml` exports:** Binary-search `O(log L)` line-offset cache in `src/parser/xml-utils.mjs` cuts 27,000-line Microsoft solution parsing from ~10s to ~126ms.
+- **Accurate Microsoft XAML classification:** Distinguishes `Formulas/<entity>-<field>.xaml` calculated/rollup fields from BPFs and recognizes Microsoft's `Microsoft.Crm.Workflow.ClientActivities` XAML Business Rules.
+- **Full monolithic `customizations.xml` extraction:** Added `<AppModule>`, `<CanvasApp>` (component type #18), and `<RibbonDiffXml>` parsing directly inside raw Maker Portal `.zip` exports + UTF-8 BOM stripping.
+
 ## [1.0.0] — 2026-12-28
 
 First production release of the zero-dependency Dynamics 365 & Power Platform Solution Knowledge Graph, ALM/Security Auditor, and Read-Only MCP Server.

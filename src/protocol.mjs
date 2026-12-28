@@ -4,7 +4,7 @@
  */
 export const SERVER_INFO = {
   name: 'dataverse-solution-atlas-mcp',
-  version: '1.0.0',
+  version: '1.0.1',
 };
 export const PROTOCOL_VERSION = '2024-11-05';
 

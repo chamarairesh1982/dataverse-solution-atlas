@@ -565,3 +565,70 @@ test('fetchLiveDataverseSolution pulls read-only Web API v9.2 metadata into a fu
     await new Promise((resolve) => mockServer.close(resolve));
   }
 });
+
+test('verifies Microsoft CoE Managed vs Unmanaged ZIP parity, BOM stripping, Formulas/*.xaml, ClientActivities Business Rules, and CanvasApp/AppModule extraction', async () => {
+  const makeSolutionXml = (managed) =>
+    `\uFEFF<?xml version="1.0" encoding="utf-8"?><ImportExportXml><SolutionManifest><UniqueName>MsCoEBenchmark</UniqueName><Version>3.1.0.0</Version><Managed>${managed}</Managed><Publisher><UniqueName>powercat</UniqueName><CustomizationPrefix>cat</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>`;
+
+  const custXml = `\uFEFF<?xml version="1.0" encoding="utf-8"?>
+<ImportExportXml>
+  <Entities>
+    <Entity>
+      <Name LocalizedName="Backlog Item">cat_backlogitem</Name>
+      <EntityInfo><entity Name="cat_backlogitem"><attributes>
+        <attribute PhysicalName="cat_complexityscore"><Type>decimal</Type><LogicalName>cat_complexityscore</LogicalName></attribute>
+      </attributes></entity></EntityInfo>
+    </Entity>
+  </Entities>
+  <AppModules>
+    <AppModule>
+      <UniqueName>cat_DeploymentProfiles</UniqueName>
+      <LocalizedNames><LocalizedName description="Deployment Profiles" languagecode="1033" /></LocalizedNames>
+      <AppModuleComponents><AppModuleComponent type="1" schemaName="cat_backlogitem" /></AppModuleComponents>
+    </AppModule>
+  </AppModules>
+  <CanvasApps>
+    <CanvasApp><Name>cat_azuredevopsprojects_80ae5</Name><DisplayName>Azure DevOps Projects</DisplayName></CanvasApp>
+  </CanvasApps>
+</ImportExportXml>`;
+
+  const clientActivitiesXaml = `<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:mcwc="clr-namespace:Microsoft.Crm.Workflow.ClientActivities;assembly=Microsoft.Crm.Workflow"></Activity>`;
+  const formulaXaml = `<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"></Activity>`;
+
+  const unmanagedZip = createTestZip([
+    ['solution.xml', makeSolutionXml(0)],
+    ['customizations.xml', custXml],
+    ['Formulas/cat_backlogitem-cat_complexityscore.xaml', formulaXaml],
+    ['Workflows/SetBypassPrep-4B4239E1.xaml', clientActivitiesXaml],
+  ]);
+  const managedZip = createTestZip([
+    ['solution.xml', makeSolutionXml(1)],
+    ['customizations.xml', custXml],
+    ['Formulas/cat_backlogitem-cat_complexityscore.xaml', formulaXaml],
+    ['Workflows/SetBypassPrep-4B4239E1.xaml', clientActivitiesXaml],
+  ]);
+
+  const uFiles = await extractZipTextFiles(unmanagedZip.buffer.slice(unmanagedZip.byteOffset, unmanagedZip.byteOffset + unmanagedZip.byteLength));
+  const mFiles = await extractZipTextFiles(managedZip.buffer.slice(managedZip.byteOffset, managedZip.byteOffset + managedZip.byteLength));
+
+  const uAtlas = buildSolutionAtlasFromFiles(uFiles, 'Unmanaged');
+  const mAtlas = buildSolutionAtlasFromFiles(mFiles, 'Managed');
+
+  assert.equal(uAtlas.solution.managed, false);
+  assert.equal(mAtlas.solution.managed, true);
+  assert.equal(uAtlas.stats.typeCounts.bpf || 0, 0, 'Formulas/*.xaml must NOT be misclassified as BPF');
+  assert.equal(uAtlas.stats.typeCounts.business_rule, 1, 'Microsoft.Crm.Workflow.ClientActivities XAML must classify as business_rule');
+  assert.equal(uAtlas.stats.typeCounts.app_module, 1, 'Must extract AppModule inside monolithic customizations.xml');
+  assert.equal(uAtlas.stats.typeCounts.canvas_app, 1, 'Must extract CanvasApp inside monolithic customizations.xml');
+
+  const scoreField = uAtlas.nodes.find((n) => n.id === 'field:cat_backlogitem.cat_complexityscore');
+  assert.equal(scoreField?.metadata?.hasCalculatedFormula, true, 'Formula XAML should annotate target calculated column');
+
+  const promoteDiff = diffAtlases(uAtlas, mAtlas);
+  assert.equal(promoteDiff.managedTransition, 'unmanaged_to_managed');
+  assert.equal(promoteDiff.counts.addedNodes, 0);
+  assert.equal(promoteDiff.counts.removedNodes, 0);
+
+  const regressDiff = diffAtlases(mAtlas, uAtlas);
+  assert.equal(regressDiff.managedTransition, 'managed_to_unmanaged_warning');
+});
