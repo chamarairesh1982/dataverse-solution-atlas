@@ -11,7 +11,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSolutionAtlas, writeAtlasObject, writeSolutionAtlas } from './parser/build-graph.mjs';
+import {
+  buildSolutionAtlasFromPath,
+  writeAtlasObject,
+  writeSolutionAtlasFromPath,
+} from './parser/build-graph.mjs';
 import { mergeSolutionAtlases } from './parser/merge-atlases.mjs';
 import { diffAtlases } from './parser/diff-atlas.mjs';
 import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from './parser/report-export.mjs';
@@ -43,10 +47,10 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Dataverse Solution Atlas CLI (v1.0.0)
+  console.log(`Dataverse Solution Atlas CLI (v1.2.0)
 
 Usage:
-  node src/cli.mjs build      [--source ./solA,./solB] [--config ./dataverse-atlas.config.json] [--out ./data]
+  node src/cli.mjs build      [--source ./MySolution.zip|./solA,./solB.zip] [--config ./dataverse-atlas.config.json] [--out ./data]
   node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName> [--use-az-cli] [--out ./data]
   node src/cli.mjs audit      [--atlas ./data/atlas.json] [--fail-on critical|high|medium]
   node src/cli.mjs report     [--atlas ./data/atlas.json] [--format md|csv|sarif]
@@ -73,13 +77,21 @@ try {
     if (flags.config) {
       policyConfig = JSON.parse(fs.readFileSync(path.resolve(flags.config), 'utf8'));
     } else if (sources.length === 1) {
-      const autoCfg = path.join(path.resolve(sources[0]), 'dataverse-atlas.config.json');
+      const resolvedOne = path.resolve(sources[0]);
+      const cfgDir = fs.existsSync(resolvedOne) && fs.statSync(resolvedOne).isDirectory()
+        ? resolvedOne
+        : path.dirname(resolvedOne);
+      const autoCfg = path.join(cfgDir, 'dataverse-atlas.config.json');
       if (fs.existsSync(autoCfg)) policyConfig = JSON.parse(fs.readFileSync(autoCfg, 'utf8'));
     }
-    const result =
-      sources.length > 1
-        ? writeAtlasObject(mergeSolutionAtlases(sources.map((s) => buildSolutionAtlas(s, policyConfig))), out)
-        : writeSolutionAtlas(sources[0], out, policyConfig);
+    let result;
+    if (sources.length > 1) {
+      const atlases = [];
+      for (const s of sources) atlases.push(await buildSolutionAtlasFromPath(s, policyConfig));
+      result = writeAtlasObject(mergeSolutionAtlases(atlases), out);
+    } else {
+      result = await writeSolutionAtlasFromPath(sources[0], out, policyConfig);
+    }
     const { atlas, manifest, atlasPath } = result;
     console.log(`Built Dataverse Solution Atlas for "${atlas.solution.uniqueName}" (v${atlas.solution.version})`);
     if (atlas.portfolio) {

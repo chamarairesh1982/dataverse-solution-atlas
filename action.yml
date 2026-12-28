@@ -7,7 +7,7 @@ branding:
 
 inputs:
   solution-path:
-    description: 'Path (or comma-separated paths for multi-solution portfolio) to unpacked Dynamics 365 solution folder(s)'
+    description: 'Path (or comma-separated paths for multi-solution portfolio) to unpacked Dynamics 365 solution folder(s) or exported .zip file(s)'
     required: true
   out-dir:
     description: 'Output directory for atlas.json, manifest.json, SARIF, and CAB reports'

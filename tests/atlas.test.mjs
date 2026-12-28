@@ -1142,3 +1142,96 @@ test('diffAtlases handles all Managed/Unmanaged transitions and report exporters
   assert.ok(md.includes('TransitionSol'));
   assert.ok(md.includes('MISSING_PUBLISHER_PREFIX'));
 });
+
+test('CLI build accepts raw .zip files directly (single and multi-ZIP portfolio) without pac solution unpack', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-cli-zip-'));
+  const makeStoredZip = (entries) => {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const [name, text] of entries) {
+      const nameBuf = Buffer.from(name, 'utf8');
+      const dataBuf = Buffer.from(text, 'utf8');
+      const local = Buffer.alloc(30 + nameBuf.length + dataBuf.length);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(0, 8);
+      local.writeUInt32LE(dataBuf.length, 18);
+      local.writeUInt32LE(dataBuf.length, 22);
+      local.writeUInt16LE(nameBuf.length, 26);
+      nameBuf.copy(local, 30);
+      dataBuf.copy(local, 30 + nameBuf.length);
+      locals.push(local);
+
+      const central = Buffer.alloc(46 + nameBuf.length);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt16LE(20, 4);
+      central.writeUInt16LE(20, 6);
+      central.writeUInt16LE(0, 10);
+      central.writeUInt32LE(dataBuf.length, 20);
+      central.writeUInt32LE(dataBuf.length, 24);
+      central.writeUInt16LE(nameBuf.length, 28);
+      central.writeUInt32LE(offset, 42);
+      nameBuf.copy(central, 46);
+      centrals.push(central);
+      offset += local.length;
+    }
+    const cdBuf = Buffer.concat(centrals);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10);
+    eocd.writeUInt32LE(cdBuf.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, cdBuf, eocd]);
+  };
+
+  const zipA = path.join(tmpDir, 'SolA.zip');
+  const zipB = path.join(tmpDir, 'SolB.zip');
+  fs.writeFileSync(
+    zipA,
+    makeStoredZip([
+      [
+        'solution.xml',
+        '<ImportExportXml><SolutionManifest><UniqueName>ZipSolA</UniqueName><Version>1.0.0.0</Version><Managed>0</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+      ],
+      [
+        'customizations.xml',
+        '<ImportExportXml><Entities><Entity><Name LocalizedName="Account">account</Name><EntityInfo><entity Name="account"><attributes><attribute PhysicalName="contoso_tier"><Type>nvarchar</Type></attribute></attributes></entity></EntityInfo></Entity></Entities></ImportExportXml>',
+      ],
+    ])
+  );
+  fs.writeFileSync(
+    zipB,
+    makeStoredZip([
+      [
+        'solution.xml',
+        '<ImportExportXml><SolutionManifest><UniqueName>ZipSolB</UniqueName><Version>2.0.0.0</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+      ],
+      [
+        'customizations.xml',
+        '<ImportExportXml><Entities><Entity><Name LocalizedName="Account">account</Name><EntityInfo><entity Name="account"><attributes><attribute PhysicalName="contoso_tier"><Type>nvarchar</Type></attribute></attributes></entity></EntityInfo></Entity></Entities></ImportExportXml>',
+      ],
+    ])
+  );
+
+  const outSingle = path.join(tmpDir, 'out-single');
+  const singleOut = execFileSync(
+    process.execPath,
+    [path.join(ROOT, 'src', 'cli.mjs'), 'build', '--source', zipA, '--out', outSingle],
+    { encoding: 'utf8' }
+  );
+  assert.ok(singleOut.includes('ZipSolA'));
+  const atlasSingle = JSON.parse(fs.readFileSync(path.join(outSingle, 'atlas.json'), 'utf8'));
+  assert.equal(atlasSingle.solution.uniqueName, 'ZipSolA');
+
+  const outPortfolio = path.join(tmpDir, 'out-portfolio');
+  const portfolioOut = execFileSync(
+    process.execPath,
+    [path.join(ROOT, 'src', 'cli.mjs'), 'build', '--source', `${zipA},${zipB}`, '--out', outPortfolio],
+    { encoding: 'utf8' }
+  );
+  assert.ok(portfolioOut.includes('Portfolio: 2 solutions'));
+  const atlasPortfolio = JSON.parse(fs.readFileSync(path.join(outPortfolio, 'atlas.json'), 'utf8'));
+  assert.ok(atlasPortfolio.portfolio.collisionCount >= 1);
+});

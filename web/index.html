@@ -36,13 +36,27 @@
         <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Diff</button>
         <button type="button" class="tab-btn" data-tab="export" aria-selected="false">Mermaid &amp; MCP</button>
       </div>
-      <button type="button" id="load-atlas-btn" class="icon-btn" title="Open one or multiple .zip / atlas.json files — 100% browser-local, nothing uploaded">⬆ Open .zip / JSON</button>
+      <details class="menu-dropdown" id="load-menu">
+        <summary class="icon-btn" title="Load .zip, unpacked folder, or multi-solution portfolio (100% browser-local)">⬆ Load ▾</summary>
+        <div class="menu-panel" role="menu">
+          <button type="button" id="load-atlas-btn" class="menu-item" role="menuitem">⬆ Open .zip / atlas.json (1 or multi)</button>
+          <button type="button" id="load-folder-btn" class="menu-item" role="menuitem">📁 Open Unpacked Solution Folder</button>
+          <button type="button" id="portfolio-demo-btn" class="menu-item" role="menuitem">🧩 Multi-Solution Portfolio Demo (2)</button>
+          <button type="button" id="reset-sample-btn" class="menu-item" role="menuitem" hidden>↺ Reset to Contoso Sample</button>
+        </div>
+      </details>
       <input type="file" id="load-atlas-file" accept=".zip,.json,application/zip,application/json" multiple hidden>
-      <button type="button" id="load-folder-btn" class="icon-btn" title="Open an unpacked solution folder (pac solution unpack) — 100% browser-local">📁 Folder</button>
       <input type="file" id="load-folder-input" webkitdirectory directory multiple hidden>
-      <button type="button" id="portfolio-demo-btn" class="icon-btn" title="Merge 2 sample Dynamics 365 solutions to inspect cross-solution layer collisions">🧩 Portfolio (2)</button>
-      <button type="button" id="download-atlas-btn" class="icon-btn" title="Download the current atlas.json for your local MCP server">⬇ JSON</button>
-      <button type="button" id="reset-sample-btn" class="icon-btn" hidden title="Switch back to the built-in ContosoSalesGovernance sample">↺ Sample</button>
+      <details class="menu-dropdown" id="export-menu">
+        <summary class="icon-btn" title="Export atlas.json, CAB reports, or SARIF 2.1.0">⬇ Export ▾</summary>
+        <div class="menu-panel" role="menu">
+          <button type="button" id="download-atlas-btn" class="menu-item" role="menuitem">⬇ Download atlas.json (for MCP)</button>
+          <button type="button" id="menu-export-md" class="menu-item" role="menuitem">⬇ Markdown CAB Report (.md)</button>
+          <button type="button" id="menu-export-csv" class="menu-item" role="menuitem">⬇ CSV Risk Ledger (.csv)</button>
+          <button type="button" id="menu-export-sarif" class="menu-item" role="menuitem">⬇ OASIS SARIF 2.1.0 (.sarif)</button>
+          <button type="button" id="menu-print-cab" class="menu-item" role="menuitem">🖨 Print A4 CAB Sheet</button>
+        </div>
+      </details>
       <a class="icon-btn" href="https://github.com/chamarairesh1982/dataverse-solution-atlas/blob/main/docs/wiki/Home.md" target="_blank" rel="noopener noreferrer" title="Open the 7-page Usage Wiki &amp; Microsoft CoE Benchmarks">📖 Wiki</a>
       <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Blueprint Dark / Engineering Paper Light">☀ Light</button>
     </div>
@@ -78,6 +92,9 @@
       </section>
     </aside>
 
+    <!-- Resizable Divider: Left Sidebar ↔ Canvas -->
+    <div id="resizer-left" class="pane-resizer" role="separator" aria-orientation="vertical" aria-label="Resize left panel" title="Drag to resize sidebar"></div>
+
     <!-- Center Canvas: Graph / Risk Ledger / Export -->
     <main class="canvas-pane">
       <section id="view-graph" class="view-panel active" aria-label="Interactive dependency graph">
@@ -97,9 +114,10 @@
               <option value="2" selected>2 hops</option>
               <option value="3">3 hops</option>
             </select>
-            <button type="button" id="zoom-out" class="mini-btn" aria-label="Zoom out">−</button>
-            <button type="button" id="zoom-reset" class="mini-btn">Reset</button>
-            <button type="button" id="zoom-in" class="mini-btn" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-out" class="mini-btn" aria-label="Zoom out" title="Zoom out">−</button>
+            <button type="button" id="zoom-fit" class="mini-btn" title="Fit all visible nodes to view (F)">Fit</button>
+            <button type="button" id="zoom-reset" class="mini-btn" title="Reset zoom and pan">Reset</button>
+            <button type="button" id="zoom-in" class="mini-btn" aria-label="Zoom in" title="Zoom in">+</button>
           </div>
         </div>
 
@@ -130,6 +148,14 @@
             <button type="button" id="export-sarif-btn" class="mini-btn no-print">⬇ SARIF 2.1</button>
             <button type="button" id="print-cab-btn" class="mini-btn no-print">🖨 Print A4 CAB</button>
           </div>
+        </div>
+        <div class="risk-toolbar-row no-print">
+          <input id="risk-search" type="search" class="risk-search-input" placeholder="Filter findings by rule ID, component, file, or message…" aria-label="Filter ALM risk findings" autocomplete="off">
+          <label class="toggle-row" style="margin:0;">
+            <input type="checkbox" id="risk-group-toggle">
+            <span>Group by Rule</span>
+          </label>
+          <span id="risk-match-count" class="muted" style="font-size:0.78rem;margin-left:auto;"></span>
         </div>
         <div id="risk-list" class="risk-list"></div>
       </section>
@@ -185,6 +211,9 @@
         </div>
       </section>
     </main>
+
+    <!-- Resizable Divider: Canvas ↔ Right Dossier -->
+    <div id="resizer-right" class="pane-resizer" role="separator" aria-orientation="vertical" aria-label="Resize dossier panel" title="Drag to resize dossier"></div>
 
     <!-- Right Rail: Component Evidence Dossier -->
     <aside class="dossier" aria-label="Selected component dossier">
@@ -242,6 +271,8 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=1.1.0"></script>
+  <div id="status-toast" class="status-toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./app.js?v=1.2.0"></script>
 </body>
 </html>

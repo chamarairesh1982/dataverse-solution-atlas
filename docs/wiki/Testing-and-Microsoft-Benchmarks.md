@@ -1,6 +1,6 @@
 # Testing Matrix & Official Microsoft CoE Benchmarks
 
-**Dataverse Solution Atlas (`v1.1.0`)** is verified against both **7 real, official Microsoft Power Platform Managed & Unmanaged `.zip` solutions** (from [`microsoft/coe-starter-kit`](https://github.com/microsoft/coe-starter-kit), `CoEStarterKit-February2026` release — up to **28.9 MB** and **1,914 components**) and a **20-suite zero-dependency automated test matrix** (`tests/atlas.test.mjs`) covering positive triggers, clean-file precision, and Fix Recipes across all 19 rules.
+**Dataverse Solution Atlas (`v1.2.0`)** is verified against both **7 real, official Microsoft Power Platform Managed & Unmanaged `.zip` solutions** (from [`microsoft/coe-starter-kit`](https://github.com/microsoft/coe-starter-kit), `CoEStarterKit-February2026` release — up to **28.9 MB** and **1,914 components**, also verified live in Chrome at https://dataverse-solution-atlas.web.app/) and a **21-suite zero-dependency automated test matrix** (`tests/atlas.test.mjs`) covering positive triggers, clean-file precision, direct `.zip` CLI builds, and Fix Recipes across all 19 rules.
 
 [← Back to Wiki Home](Home.md)
 
@@ -39,7 +39,7 @@ Testing against real Microsoft solutions surfaced and permanently resolved four 
 
 ---
 
-## 2. Automated Test Suite Matrix (20/20 Suites Passing)
+## 2. Automated Test Suite Matrix (21/21 Suites Passing)
 
 Run the full automated test suite locally in under 2 seconds with zero setup:
 
@@ -69,6 +69,7 @@ node --test tests/atlas.test.mjs
 | 18 | Complete 19-Rule Fix Recipe Coverage | Iterates all 19 built-in rule IDs to verify every rule returns non-empty Before/After code patches and an AI Refactor Prompt. |
 | 19 | All 19 Built-In Rules Positive & Negative Trigger Matrix | Triggers every single one of Rules #1–#19 on synthetic violations with exact `file:line` receipts AND verifies **0 false positives** (`100/100` ALM score) on a clean counterpart solution. |
 | 20 | Managed/Unmanaged Transitions & Full Report Roundtrip | Verifies `unmanaged_to_managed`, `managed_to_unmanaged_warning`, and `unchanged` transitions alongside OASIS SARIF 2.1.0, CSV, and Markdown CAB report roundtrips. |
+| 21 | Direct `.zip` CLI Single & Multi-Solution Portfolio Build | Spawns `node src/cli.mjs build --source ./SolA.zip` and `--source ./SolA.zip,./SolB.zip` directly without `pac solution unpack`, verifying single-ZIP build and cross-solution layer collision detection. |
 
 ---
 
@@ -78,11 +79,10 @@ Microsoft solution `.zip` files are intentionally **not** committed to this repo
 
 1. Download any `.zip` from [`microsoft/coe-starter-kit/releases`](https://github.com/microsoft/coe-starter-kit/releases).
 2. **Browser (Zero Install):** Open https://dataverse-solution-atlas.web.app/ and drag-and-drop one or multiple `.zip` files straight onto the canvas (100% browser-local — zero upload).
-3. **CLI (Unpacked or Direct Node Script):**
+3. **CLI (Direct `.zip` — Zero `pac solution unpack` Needed!):**
    ```sh
-   # Unpack and run full CLI + SARIF audit
-   pac solution unpack --zipfile ./CenterofExcellenceCoreComponents_4.50.9_managed.zip --folder ./coe-core
-   node src/cli.mjs build --source ./coe-core --out ./coe-out
+   # Pass the raw Microsoft .zip directly to the CLI
+   node src/cli.mjs build --source ./CenterofExcellenceCoreComponents_4.50.9_managed.zip --out ./coe-out
    node src/cli.mjs report --atlas ./coe-out/atlas.json --format sarif > ./coe-out/coe.sarif
    node src/cli.mjs report --atlas ./coe-out/atlas.json --format md    > ./coe-out/cab-audit.md
    ```

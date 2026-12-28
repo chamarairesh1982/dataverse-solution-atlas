@@ -43,6 +43,9 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     'Config & Security',
   ];
 
+  const MAX_PER_LANE = 18;
+  const TRAILING_GUID_RE = /-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
   const state = {
     atlas: null,
     nodesById: new Map(),
@@ -54,9 +57,13 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     blastMode: false,
     blastDepth: 2,
     riskSeverity: 'all',
+    riskQuery: '',
+    groupRisksByRule: false,
+    expandedLanes: new Set(),
     lastDiff: null,
     viewBox: { x: -30, y: -20, w: 1320, h: 740 },
     positions: new Map(),
+    layoutBounds: { w: 1260, h: 600 },
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -68,6 +75,24 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function cleanDisplayName(raw) {
+    const text = String(raw ?? '').trim();
+    const cleaned = text.replace(TRAILING_GUID_RE, '');
+    return cleaned || text;
+  }
+
+  let toastTimer = null;
+  function showToast(msg, durationMs = 2600) {
+    const el = $('#status-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    if (durationMs > 0) {
+      toastTimer = setTimeout(() => { el.hidden = true; }, durationMs);
+    }
   }
 
   function computeBlastRadius(startId, maxDepth) {
@@ -122,7 +147,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     });
   }
 
-  function computeLayout(visibleNodes) {
+  function computeLayout(visibleNodes, blast) {
     const laneGroups = Array.from({ length: LANES.length }, () => []);
     for (const n of visibleNodes) {
       const laneIdx = TYPE_META[n.type]?.lane ?? 1;
@@ -132,23 +157,78 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     const laneWidth = 248;
     const nodeW = 212;
     const nodeH = 54;
-    const gapY = 22;
+    const gapY = 20;
     const topPad = 56;
     const positions = new Map();
+    const renderedNodes = [];
+    const laneMeta = [];
     let maxHeight = 560;
 
     laneGroups.forEach((group, laneIdx) => {
-      group.sort((a, b) => a.type.localeCompare(b.type) || a.displayName.localeCompare(b.displayName));
+      const priority = (n) =>
+        (n.id === state.selectedId ? 100000 : 0) +
+        (blast && blast.nodeIds.has(n.id) ? 5000 : 0) +
+        (n.metrics?.riskCount || 0) * 100 +
+        (n.metrics?.directImpactCount || 0);
+
+      group.sort(
+        (a, b) =>
+          priority(b) - priority(a) ||
+          a.type.localeCompare(b.type) ||
+          cleanDisplayName(a.displayName).localeCompare(cleanDisplayName(b.displayName))
+      );
+
+      const expanded = state.expandedLanes.has(laneIdx);
+      const capped = !expanded && group.length > MAX_PER_LANE;
+      const shown = capped ? group.slice(0, MAX_PER_LANE) : group;
+      const hiddenCount = group.length - shown.length;
+
       const x = laneIdx * laneWidth + 18;
-      group.forEach((node, idx) => {
+      shown.forEach((node, idx) => {
         const y = topPad + idx * (nodeH + gapY);
         positions.set(node.id, { x, y, w: nodeW, h: nodeH, laneIdx });
-        if (y + nodeH + 50 > maxHeight) maxHeight = y + nodeH + 50;
+        renderedNodes.push(node);
+        if (y + nodeH + 64 > maxHeight) maxHeight = y + nodeH + 64;
+      });
+
+      const buttonY = topPad + shown.length * (nodeH + gapY);
+      if (group.length > MAX_PER_LANE) {
+        if (buttonY + 54 > maxHeight) maxHeight = buttonY + 54;
+      }
+      laneMeta.push({
+        laneIdx,
+        total: group.length,
+        shown: shown.length,
+        hiddenCount,
+        expanded,
+        buttonX: x,
+        buttonY,
+        buttonW: nodeW,
       });
     });
 
     state.positions = positions;
-    return { laneWidth, maxHeight };
+    state.layoutBounds = { w: LANES.length * laneWidth + 24, h: maxHeight };
+    return { laneWidth, maxHeight, renderedNodes, laneMeta };
+  }
+
+  function fitGraphToView() {
+    const padX = 24;
+    const padY = 18;
+    const w = Math.max(1280, state.layoutBounds.w + padX * 2);
+    const h = Math.max(680, Math.min(1800, state.layoutBounds.h + padY * 2));
+    state.viewBox = { x: -padX, y: -padY, w, h };
+    $('#graph-svg')?.setAttribute('viewBox', `${state.viewBox.x} ${state.viewBox.y} ${state.viewBox.w} ${state.viewBox.h}`);
+  }
+
+  function centerOnNode(id) {
+    const pos = state.positions.get(id);
+    if (!pos) return;
+    const cx = pos.x + pos.w / 2;
+    const cy = pos.y + pos.h / 2;
+    state.viewBox.x = cx - state.viewBox.w / 2;
+    state.viewBox.y = Math.max(-40, cy - state.viewBox.h / 2);
+    $('#graph-svg')?.setAttribute('viewBox', `${state.viewBox.x} ${state.viewBox.y} ${state.viewBox.w} ${state.viewBox.h}`);
   }
 
   function renderTypeFilters() {
@@ -195,11 +275,12 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
         const meta = TYPE_META[n.type] || { colorVar: '--accent' };
         const sel = n.id === state.selectedId ? ' selected' : '';
         const riskBadge = n.metrics.riskCount > 0 ? `<span class="risk-pip">${n.metrics.riskCount}⚠</span>` : '';
+        const clean = cleanDisplayName(n.displayName);
         return `<li>
           <button type="button" class="comp-item${sel}" data-id="${escapeHtml(n.id)}">
             <span class="comp-item-main">
               <span class="type-dot" style="background: var(${meta.colorVar})"></span>
-              <span class="comp-name" title="${escapeHtml(n.displayName)}">${escapeHtml(n.displayName)}</span>
+              <span class="comp-name" title="${escapeHtml(n.displayName)}">${escapeHtml(clean)}</span>
             </span>
             ${riskBadge}
           </button>
@@ -215,11 +296,10 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
   function renderGraph() {
     const svg = $('#graph-svg');
     const visibleNodes = getVisibleGraphNodes();
-    const visibleIds = new Set(visibleNodes.map((n) => n.id));
-    const { laneWidth, maxHeight } = computeLayout(visibleNodes);
-
     const blast = state.selectedId ? computeBlastRadius(state.selectedId, state.blastDepth) : null;
     const isIsolating = Boolean(state.blastMode && state.selectedId && blast);
+    const { laneWidth, maxHeight, renderedNodes, laneMeta } = computeLayout(visibleNodes, blast);
+    const visibleIds = new Set(renderedNodes.map((n) => n.id));
 
     const parts = [];
     parts.push(`<defs>
@@ -237,8 +317,10 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     // Swimlanes
     LANES.forEach((title, idx) => {
       const lx = idx * laneWidth + 6;
+      const lm = laneMeta[idx];
+      const countTxt = lm ? ` (${lm.total})` : '';
       parts.push(`<rect class="lane-bg" x="${lx}" y="8" width="${laneWidth - 12}" height="${maxHeight - 16}" rx="10"></rect>`);
-      parts.push(`<text class="lane-title" x="${lx + 14}" y="32">${escapeHtml(title)}</text>`);
+      parts.push(`<text class="lane-title" x="${lx + 14}" y="32">${escapeHtml(title + countTxt)}</text>`);
     });
 
     // Roll up field edges to parent table when column nodes are collapsed so architecture edges remain visible!
@@ -296,7 +378,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     }
 
     // Nodes
-    for (const n of visibleNodes) {
+    for (const n of renderedNodes) {
       const pos = state.positions.get(n.id);
       if (!pos) continue;
       const meta = TYPE_META[n.type] || { colorVar: '--accent', label: n.type };
@@ -307,15 +389,29 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
         .filter(Boolean)
         .join(' ');
 
-      const shortTitle = n.displayName.length > 26 ? n.displayName.slice(0, 25) + '…' : n.displayName;
+      const cleanTitle = cleanDisplayName(n.displayName);
+      const shortTitle = cleanTitle.length > 26 ? cleanTitle.slice(0, 25) + '…' : cleanTitle;
       const subText = `${n.type.replace('_', ' ')} · ${n.metrics.directImpactCount} impact`;
 
       parts.push(`<g class="${cls}" data-id="${escapeHtml(n.id)}" transform="translate(${pos.x},${pos.y})">
+        <title>${escapeHtml(n.displayName)}</title>
         <rect class="node-rect" width="${pos.w}" height="${pos.h}"></rect>
         <rect x="0" y="0" width="5" height="${pos.h}" rx="3" fill="var(${meta.colorVar})"></rect>
         <text class="node-title" x="14" y="23">${escapeHtml(shortTitle)}</text>
         <text class="node-sub" x="14" y="40">${escapeHtml(subText)}</text>
         ${n.metrics.riskCount > 0 ? `<circle cx="${pos.w - 14}" cy="14" r="8" fill="var(--critical)"></circle><text x="${pos.w - 14}" y="18" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${n.metrics.riskCount}</text>` : ''}
+      </g>`);
+    }
+
+    // Collapsible Lane Expand/Collapse Pills for large enterprise solutions
+    for (const lm of laneMeta) {
+      if (lm.total <= MAX_PER_LANE) continue;
+      const label = lm.expanded
+        ? `− Collapse to top ${MAX_PER_LANE}`
+        : `+ Show ${lm.hiddenCount} more (${lm.total} total)`;
+      parts.push(`<g class="lane-more-btn" data-lane="${lm.laneIdx}" transform="translate(${lm.buttonX},${lm.buttonY})">
+        <rect width="${lm.buttonW}" height="32"></rect>
+        <text x="${lm.buttonW / 2}" y="20" text-anchor="middle">${escapeHtml(label)}</text>
       </g>`);
     }
 
@@ -325,54 +421,112 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     $$('#graph-svg .node-group').forEach((g) => {
       g.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        selectComponent(g.dataset.id);
+        selectComponent(g.dataset.id, { center: false });
+      });
+    });
+
+    $$('#graph-svg .lane-more-btn').forEach((g) => {
+      g.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const idx = Number(g.dataset.lane);
+        if (state.expandedLanes.has(idx)) state.expandedLanes.delete(idx);
+        else state.expandedLanes.add(idx);
+        renderGraph();
       });
     });
   }
 
+  function renderRiskCardHtml(r) {
+    const comp = state.nodesById.get(r.componentId);
+    const recipe = buildFixRecipe(r, state.atlas);
+    const compLabel = comp ? cleanDisplayName(comp.displayName) : '';
+    return `<article class="risk-card sev-${r.severity}">
+      <div class="risk-card-top">
+        <div>
+          <span class="sev-tag ${r.severity}">${escapeHtml(r.severity)}</span>
+          <code style="margin-left:0.4rem;font-size:0.76rem;color:var(--muted)">${escapeHtml(r.ruleId)}</code>
+          ${r.solution ? `<span class="muted" style="margin-left:0.4rem;font-size:0.73rem">[${escapeHtml(r.solution)}]</span>` : ''}
+        </div>
+        <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+          <button type="button" class="mini-btn copy-ai-fix no-print" data-risk-id="${escapeHtml(r.id)}">✨ Copy AI Refactor Prompt</button>
+          ${comp ? `<button type="button" class="mini-btn jump-node no-print" data-id="${escapeHtml(comp.id)}">Inspect ${escapeHtml(compLabel)} →</button>` : ''}
+        </div>
+      </div>
+      <h3>${escapeHtml(cleanDisplayName(r.title))}</h3>
+      <p>${escapeHtml(r.summary)}</p>
+      <p><strong>Remediation:</strong> ${escapeHtml(r.remediation)}</p>
+      <div class="receipt-box">
+        <div class="receipt-meta">
+          <span>${escapeHtml(r.receipt.file)}:${r.receipt.line}</span>
+          <span>${escapeHtml(r.receipt.evidenceType)}</span>
+        </div>
+        <div class="receipt-excerpt">${escapeHtml(r.receipt.excerpt)}</div>
+      </div>
+      <details class="fix-details no-print">
+        <summary>View Before / After Fix Recipe (${escapeHtml(recipe.language)})</summary>
+        <div class="fix-grid">
+          <div class="fix-pane"><span class="muted" style="font-size:0.72rem;font-weight:700">BEFORE</span><pre>${escapeHtml(recipe.before)}</pre></div>
+          <div class="fix-pane"><span style="color:var(--ok);font-size:0.72rem;font-weight:700">AFTER (RECOMMENDED)</span><pre>${escapeHtml(recipe.after)}</pre></div>
+        </div>
+      </details>
+    </article>`;
+  }
+
   function renderRisks() {
-    const list = state.atlas.risks.filter(
-      (r) => state.riskSeverity === 'all' || r.severity === state.riskSeverity
-    );
+    const q = state.riskQuery.trim().toLowerCase();
+    const list = state.atlas.risks.filter((r) => {
+      if (state.riskSeverity !== 'all' && r.severity !== state.riskSeverity) return false;
+      if (!q) return true;
+      return (
+        r.ruleId.toLowerCase().includes(q) ||
+        r.title.toLowerCase().includes(q) ||
+        r.summary.toLowerCase().includes(q) ||
+        r.receipt.file.toLowerCase().includes(q) ||
+        (r.category || '').toLowerCase().includes(q)
+      );
+    });
     $('#risk-formula').textContent =
       `ALM Readiness Score: ${state.atlas.stats.riskSummary.almReadinessScore}/100 (${state.atlas.stats.riskSummary.grade}) · Formula: ${state.atlas.stats.riskSummary.formula}`;
+    const matchEl = $('#risk-match-count');
+    if (matchEl) matchEl.textContent = `${list.length} of ${state.atlas.risks.length} findings`;
 
-    $('#risk-list').innerHTML = list
-      .map((r) => {
-        const comp = state.nodesById.get(r.componentId);
-        const recipe = buildFixRecipe(r, state.atlas);
-        return `<article class="risk-card sev-${r.severity}">
-          <div class="risk-card-top">
-            <div>
-              <span class="sev-tag ${r.severity}">${escapeHtml(r.severity)}</span>
-              <code style="margin-left:0.4rem;font-size:0.76rem;color:var(--muted)">${escapeHtml(r.ruleId)}</code>
-              ${r.solution ? `<span class="muted" style="margin-left:0.4rem;font-size:0.73rem">[${escapeHtml(r.solution)}]</span>` : ''}
-            </div>
-            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-              <button type="button" class="mini-btn copy-ai-fix no-print" data-risk-id="${escapeHtml(r.id)}">✨ Copy AI Refactor Prompt</button>
-              ${comp ? `<button type="button" class="mini-btn jump-node no-print" data-id="${escapeHtml(comp.id)}">Inspect ${escapeHtml(comp.displayName)} →</button>` : ''}
-            </div>
-          </div>
-          <h3>${escapeHtml(r.title)}</h3>
-          <p>${escapeHtml(r.summary)}</p>
-          <p><strong>Remediation:</strong> ${escapeHtml(r.remediation)}</p>
-          <div class="receipt-box">
-            <div class="receipt-meta">
-              <span>${escapeHtml(r.receipt.file)}:${r.receipt.line}</span>
-              <span>${escapeHtml(r.receipt.evidenceType)}</span>
-            </div>
-            <div class="receipt-excerpt">${escapeHtml(r.receipt.excerpt)}</div>
-          </div>
-          <details class="fix-details no-print">
-            <summary>View Before / After Fix Recipe (${escapeHtml(recipe.language)})</summary>
-            <div class="fix-grid">
-              <div class="fix-pane"><span class="muted" style="font-size:0.72rem;font-weight:700">BEFORE</span><pre>${escapeHtml(recipe.before)}</pre></div>
-              <div class="fix-pane"><span style="color:var(--ok);font-size:0.72rem;font-weight:700">AFTER (RECOMMENDED)</span><pre>${escapeHtml(recipe.after)}</pre></div>
-            </div>
-          </details>
-        </article>`;
-      })
-      .join('');
+    if (list.length === 0) {
+      $('#risk-list').innerHTML = '<p class="muted">No risk findings match the current filter.</p>';
+      return;
+    }
+
+    if (state.groupRisksByRule) {
+      const groups = new Map();
+      for (const r of list) {
+        if (!groups.has(r.ruleId)) groups.set(r.ruleId, []);
+        groups.get(r.ruleId).push(r);
+      }
+      const sevOrder = { critical: 0, high: 1, medium: 2 };
+      const sortedGroups = [...groups.entries()].sort(
+        (a, b) =>
+          (sevOrder[a[1][0].severity] ?? 9) - (sevOrder[b[1][0].severity] ?? 9) ||
+          b[1].length - a[1].length
+      );
+      $('#risk-list').innerHTML = sortedGroups
+        .map(([ruleId, items], idx) => {
+          const topSev = items[0].severity;
+          const openAttr = idx === 0 ? ' open' : '';
+          return `<details class="rule-group sev-${topSev}"${openAttr}>
+            <summary class="rule-group-summary">
+              <span class="rule-group-left">
+                <span class="sev-tag ${topSev}">${escapeHtml(topSev)}</span>
+                <code>${escapeHtml(ruleId)}</code>
+                <span class="muted" style="font-weight:400;font-size:0.82rem">${escapeHtml(items[0].category || 'alm')}</span>
+              </span>
+              <span class="count-chip">${items.length} ${items.length === 1 ? 'finding' : 'findings'}</span>
+            </summary>
+            <div class="rule-group-body">${items.map(renderRiskCardHtml).join('')}</div>
+          </details>`;
+        })
+        .join('');
+    } else {
+      $('#risk-list').innerHTML = list.map(renderRiskCardHtml).join('');
+    }
 
     $$('.copy-ai-fix').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -420,7 +574,8 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     const risks = state.atlas.risks.filter((r) => r.componentId === node.id);
 
     $('#d-type-pill').textContent = node.type.replace('_', ' ');
-    $('#d-title').textContent = node.displayName;
+    $('#d-title').textContent = cleanDisplayName(node.displayName);
+    $('#d-title').title = node.displayName;
     $('#d-urn').textContent = node.urn;
 
     $('#d-metrics').innerHTML = `
@@ -529,7 +684,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     ].join('\n');
   }
 
-  function selectComponent(id) {
+  function selectComponent(id, { center = true } = {}) {
     state.selectedId = id;
     if (id && id.startsWith('field:')) {
       state.showFieldsInGraph = true;
@@ -537,6 +692,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     }
     renderComponentList();
     renderGraph();
+    if (center && id) centerOnNode(id);
     renderDossier();
   }
 
@@ -733,9 +889,14 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     async function loadMultipleFiles(fileList) {
       const files = [...fileList];
       if (!files.length) return;
+      const t0 = performance.now();
+      showToast(`Unzipping & parsing ${files.length === 1 ? files[0].name : `${files.length} files`}…`, 0);
+      await new Promise((r) => setTimeout(r, 16));
       if (files.length === 1) {
         const parsed = await parseDroppedFile(files[0]);
         applyAtlas(parsed, `Local file: ${files[0].name} (100% browser-local)`);
+        const ms = Math.round(performance.now() - t0);
+        showToast(`Loaded ${parsed.stats.nodeCount} nodes · ${parsed.stats.riskSummary.total} risks in ${ms}ms (100% browser-local)`);
       } else {
         const atlases = [];
         for (const f of files) atlases.push(await parseDroppedFile(f));
@@ -744,9 +905,21 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
           merged,
           `Multi-Solution Portfolio (${files.length} files · ${merged.portfolio.collisionCount} layer collisions)`
         );
+        const ms = Math.round(performance.now() - t0);
+        showToast(`Merged ${files.length} solutions (${merged.stats.nodeCount} nodes, ${merged.portfolio.collisionCount} layer collisions) in ${ms}ms`);
       }
       $('#reset-sample-btn').hidden = false;
     }
+
+    function closeAllMenus() {
+      $$('.menu-dropdown').forEach((d) => { d.open = false; });
+    }
+    document.addEventListener('click', (ev) => {
+      if (!ev.target.closest('.menu-dropdown')) closeAllMenus();
+    });
+    $$('.menu-item').forEach((btn) => {
+      btn.addEventListener('click', () => closeAllMenus());
+    });
 
     $('#load-atlas-btn').addEventListener('click', () => $('#load-atlas-file').click());
     $('#load-atlas-file').addEventListener('change', async (ev) => {
@@ -925,14 +1098,62 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     });
 
     $('#print-cab-btn')?.addEventListener('click', () => window.print());
+    $('#menu-export-md')?.addEventListener('click', () => $('#export-md-btn')?.click());
+    $('#menu-export-csv')?.addEventListener('click', () => $('#export-csv-btn')?.click());
+    $('#menu-export-sarif')?.addEventListener('click', () => $('#export-sarif-btn')?.click());
+    $('#menu-print-cab')?.addEventListener('click', () => window.print());
 
-    // Pan & Zoom
+    $('#risk-search')?.addEventListener('input', (ev) => {
+      state.riskQuery = ev.target.value;
+      renderRisks();
+    });
+    $('#risk-group-toggle')?.addEventListener('change', (ev) => {
+      state.groupRisksByRule = ev.target.checked;
+      renderRisks();
+    });
+
+    // Resizable Left & Right Panels
+    const workspace = $('#workspace');
+    function wireResizer(handleId, cssVar, side, minPx, maxPx) {
+      const handle = $(handleId);
+      if (!handle || !workspace) return;
+      handle.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        handle.classList.add('active');
+        const onMove = (e) => {
+          const rect = workspace.getBoundingClientRect();
+          const raw = side === 'left' ? e.clientX - rect.left : rect.right - e.clientX;
+          const clamped = Math.max(minPx, Math.min(maxPx, raw));
+          workspace.style.setProperty(cssVar, `${Math.round(clamped)}px`);
+        };
+        const onUp = () => {
+          handle.classList.remove('active');
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    }
+    wireResizer('#resizer-left', '--left-rail', 'left', 200, 420);
+    wireResizer('#resizer-right', '--right-rail', 'right', 260, 540);
+
+    // Pan & Zoom (Drag + Mouse-Wheel + Fit)
     const stage = $('#graph-stage');
     let dragging = null;
     stage.addEventListener('pointerdown', (ev) => {
-      if (ev.target.closest('.node-group')) return;
+      if (ev.target.closest('.node-group') || ev.target.closest('.lane-more-btn')) return;
       dragging = { x: ev.clientX, y: ev.clientY, vx: state.viewBox.x, vy: state.viewBox.y };
     });
+    stage.addEventListener(
+      'wheel',
+      (ev) => {
+        if (!ev.ctrlKey && Math.abs(ev.deltaY) < 4) return;
+        ev.preventDefault();
+        zoomBy(ev.deltaY > 0 ? 1.1 : 0.9);
+      },
+      { passive: false }
+    );
     window.addEventListener('pointermove', (ev) => {
       if (!dragging) return;
       const scale = state.viewBox.w / stage.clientWidth;
@@ -945,14 +1166,15 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     function zoomBy(factor) {
       const cx = state.viewBox.x + state.viewBox.w / 2;
       const cy = state.viewBox.y + state.viewBox.h / 2;
-      state.viewBox.w = Math.max(420, Math.min(2600, state.viewBox.w * factor));
-      state.viewBox.h = Math.max(260, Math.min(1800, state.viewBox.h * factor));
+      state.viewBox.w = Math.max(420, Math.min(3200, state.viewBox.w * factor));
+      state.viewBox.h = Math.max(260, Math.min(2200, state.viewBox.h * factor));
       state.viewBox.x = cx - state.viewBox.w / 2;
       state.viewBox.y = cy - state.viewBox.h / 2;
       $('#graph-svg').setAttribute('viewBox', `${state.viewBox.x} ${state.viewBox.y} ${state.viewBox.w} ${state.viewBox.h}`);
     }
     $('#zoom-in').addEventListener('click', () => zoomBy(0.84));
     $('#zoom-out').addEventListener('click', () => zoomBy(1.18));
+    $('#zoom-fit')?.addEventListener('click', () => fitGraphToView());
     $('#zoom-reset').addEventListener('click', () => {
       state.viewBox = { x: -30, y: -20, w: 1320, h: 740 };
       renderGraph();
@@ -973,11 +1195,19 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (ev) => {
-      if (ev.key === '/' && document.activeElement !== $('#search-input')) {
+      const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+      if (ev.key === '/' && !inInput) {
         ev.preventDefault();
         $('#search-input').focus();
       } else if (ev.key === 'Escape') {
-        selectComponent(null);
+        closeAllMenus();
+        selectComponent(null, { center: false });
+      } else if ((ev.key === 'f' || ev.key === 'F') && !inInput) {
+        fitGraphToView();
+      } else if ((ev.key === 'b' || ev.key === 'B') && !inInput && state.selectedId) {
+        state.blastMode = !state.blastMode;
+        $('#blast-mode').checked = state.blastMode;
+        renderGraph();
       }
     });
   }
@@ -987,6 +1217,11 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     state.nodesById = new Map(atlas.nodes.map((n) => [n.id, n]));
     state.selectedId = null;
     state.blastMode = false;
+    state.expandedLanes.clear();
+    state.riskQuery = '';
+    state.groupRisksByRule = atlas.risks.length > 15;
+    if ($('#risk-search')) $('#risk-search').value = '';
+    if ($('#risk-group-toggle')) $('#risk-group-toggle').checked = state.groupRisksByRule;
     $('#blast-mode').checked = false;
 
     $('#sol-title').textContent = atlas.solution.displayName || atlas.solution.uniqueName;
@@ -1000,6 +1235,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     $('#risk-tab-count').textContent = String(alm.total);
 
     renderAll();
+    fitGraphToView();
   }
 
   async function loadSampleAtlas() {

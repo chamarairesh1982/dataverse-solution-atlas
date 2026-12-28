@@ -5,8 +5,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseSolutionDirectory } from './parse-solution.mjs';
+import { parseSolutionFiles } from './parse-solution-core.mjs';
 import { assembleAtlasFromParsed, computeBlastRadius } from './build-graph-core.mjs';
 import { applyPolicyConfig } from './policy-engine.mjs';
+import { extractZipTextFiles } from './zip-reader.mjs';
 
 export { computeBlastRadius };
 
@@ -17,6 +19,20 @@ export function buildSolutionAtlas(sourceDir, policyConfig = null) {
     return applyPolicyConfig(atlas, parsed.rawSources, policyConfig);
   }
   return atlas;
+}
+
+export async function buildSolutionAtlasFromPath(sourcePath, policyConfig = null) {
+  const absPath = path.resolve(sourcePath);
+  const stat = fs.statSync(absPath);
+  if (stat.isFile() && absPath.toLowerCase().endsWith('.zip')) {
+    const buf = fs.readFileSync(absPath);
+    const fileMap = await extractZipTextFiles(buf);
+    const fallbackName = path.basename(absPath, path.extname(absPath));
+    const parsed = parseSolutionFiles(fileMap, fallbackName);
+    const atlas = assembleAtlasFromParsed(parsed);
+    return policyConfig ? applyPolicyConfig(atlas, parsed.rawSources, policyConfig) : atlas;
+  }
+  return buildSolutionAtlas(absPath, policyConfig);
 }
 
 export function writeAtlasObject(atlas, outDir) {
@@ -47,5 +63,10 @@ export function writeAtlasObject(atlas, outDir) {
 
 export function writeSolutionAtlas(sourceDir, outDir, policyConfig = null) {
   const atlas = buildSolutionAtlas(sourceDir, policyConfig);
+  return writeAtlasObject(atlas, outDir);
+}
+
+export async function writeSolutionAtlasFromPath(sourcePath, outDir, policyConfig = null) {
+  const atlas = await buildSolutionAtlasFromPath(sourcePath, policyConfig);
   return writeAtlasObject(atlas, outDir);
 }

@@ -12,10 +12,10 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 
 ---
 
-## What It Detects & Maps (v1.1.0)
+## What It Detects & Maps (v1.2.0)
 
 - **18 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges & `Formulas/*.xaml` calculated formula annotations), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules (including Microsoft `ClientActivities` XAML), Model-Driven App Modules, Canvas Apps, Power Pages Liquid Web Templates, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, Connection References, Dataverse Webhooks / Service Endpoints, and Security Roles.
-- **Offline `.zip` / Folder Drop + Live Dataverse Web API v9.2 Connector:** Drop raw `make.powerapps.com` `.zip` exports or unpacked folders 100% browser-locally, OR pull live read-only org metadata via `node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName>`.
+- **Direct `.zip` & Unpacked Folder Support (Browser + CLI + GitHub Action):** Drop raw `make.powerapps.com` `.zip` exports (single or multi-solution portfolio) 100% browser-locally, run `node src/cli.mjs build --source ./MySolution.zip` directly with zero `pac solution unpack`, OR pull live read-only org metadata via `node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName>`.
 - **Custom Team Policies & Expiring Suppressions:** Drop a `dataverse-atlas.config.json` (see [`dataverse-atlas.config.example.json`](dataverse-atlas.config.example.json)) to add custom org regex rules, override severities, and record expiring CAB waivers (`SUPPRESSION_EXPIRED`).
 - **Multi-Solution Portfolio & Layer-Conflict Mapping:** Drop **multiple `.zip` solutions** in the browser (or pass `--source solA,solB` in CLI) to merge solutions and catch `CROSS_SOLUTION_LAYER_COLLISION` overlaps (Rule #19) before managed-layer conflicts break Test/Production.
 - **Before/After Code Fix Recipes + 1-Click AI Refactor Prompts:** Every finding includes tailored Before/After code patches and a grounded AI Refactor Prompt (accessible in the browser **Risks** tab, via `node src/cli.mjs fix`, and via **MCP tool #9 `get_fix_recipe`**).
@@ -53,7 +53,7 @@ Read the complete 6-part handbook in **[`docs/wiki/Home.md`](docs/wiki/Home.md)*
 3. **[19 Built-In Rules & Custom Team Policies](docs/wiki/Rules-and-Custom-Policies.md)** — Full rule catalog + `dataverse-atlas.config.json` custom regex rules, overrides, and expiring CAB waivers.
 4. **[CI/CD: GitHub Actions (SARIF 2.1.0) & Azure DevOps](docs/wiki/CI-CD-GitHub-Actions-and-Azure-DevOps.md)** — Inline PR Code Scanning annotations, PR diff comments, and Azure DevOps pipeline template.
 5. **[MCP & AI Coding Agents Guide](docs/wiki/MCP-and-AI-Agents-Guide.md)** — All 9 read-only MCP tools for Claude Code, Codex, Antigravity, and Cursor.
-6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **20/20 automated test suites** (all 19 rules positive + negative + Fix Recipes verified) + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
+6. **[Testing Matrix & Official Microsoft CoE Benchmarks](docs/wiki/Testing-and-Microsoft-Benchmarks.md)** — **21/21 automated test suites** (all 19 rules positive + negative + Fix Recipes + direct `.zip` CLI verified) + benchmarks across **7 official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` solutions**:
 
 | Official Microsoft CoE Solution (`CoEStarterKit-February2026`) | Packaging | Size | Parse Time | Nodes | Edges | Risks / SARIF |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
