@@ -3,7 +3,7 @@
   "displayName": "Dataverse Solution Atlas",
   "description": "Right-click any Dynamics 365 / Power Platform .zip or unpacked solution folder to inspect its citation-pinned dependency graph, blast radius, nested .msapp Power Fx references, and 20 ALM/security rules offline inside VS Code.",
   "version": "1.4.0",
-  "publisher": "chamarairesh1982",
+  "publisher": "ChamaraIresh",
   "license": "MIT",
   "repository": {
     "type": "git",

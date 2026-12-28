@@ -6,6 +6,7 @@ integrations/xrmtoolbox/bin/
 integrations/xrmtoolbox/obj/
 integrations/xrmtoolbox/wwwroot/
 integrations/vscode-extension/media/
+release-packages/
 .DS_Store
 Thumbs.db
 *.log
