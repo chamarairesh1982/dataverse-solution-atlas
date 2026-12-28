@@ -11,7 +11,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeSolutionAtlas } from './parser/build-graph.mjs';
-import { createAtlasEngine } from './engine.mjs';
+import { diffAtlases } from './parser/diff-atlas.mjs';
+import { createAtlasEngine, loadAtlasFile } from './engine.mjs';
 import { startStdioServer } from './mcp-server.mjs';
 import { createHttpServer } from './mcp-http.mjs';
 
@@ -38,11 +39,12 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Dataverse Solution Atlas CLI (v0.1.0)
+  console.log(`Dataverse Solution Atlas CLI (v0.2.0)
 
 Usage:
   node src/cli.mjs build   [--source ./sample-solution] [--out ./data]
   node src/cli.mjs audit   [--atlas ./data/atlas.json] [--fail-on critical|high|medium]
+  node src/cli.mjs diff    --base <v1-atlas.json> --target <v2-atlas.json> [--fail-on-new-risk]
   node src/cli.mjs impact  [--atlas ./data/atlas.json] --component <id|name> [--depth 3]
   node src/cli.mjs mermaid [--atlas ./data/atlas.json] [--component <id|name>] [--include-fields]
   node src/cli.mjs serve   [--atlas ./data/atlas.json] [--port 4180]
@@ -83,6 +85,17 @@ try {
       const threshold = rank[String(flags['fail-on']).toLowerCase()] || 3;
       const tripped = report.findings.some((f) => (rank[f.severity] || 0) >= threshold);
       if (tripped) process.exitCode = 2;
+    }
+  } else if (cmd === 'diff') {
+    if (!flags.base || !flags.target) {
+      throw new Error('Missing required flags --base <v1.json> --target <v2.json>');
+    }
+    const baseAtlas = loadAtlasFile(flags.base);
+    const targetAtlas = loadAtlasFile(flags.target);
+    const report = diffAtlases(baseAtlas, targetAtlas);
+    console.log(JSON.stringify(report, null, 2));
+    if (flags['fail-on-new-risk'] && report.counts.newRisks > 0) {
+      process.exitCode = 2;
     }
   } else if (cmd === 'impact') {
     if (!flags.component) {

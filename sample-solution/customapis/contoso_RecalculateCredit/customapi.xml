@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<customapi uniquename="contoso_RecalculateCredit">
+  <displayname default="Recalculate Account Credit">
+    <label description="Recalculate Account Credit" languagecode="1033" />
+  </displayname>
+  <bindingtype>1</bindingtype>
+  <boundentitylogicalname>account</boundentitylogicalname>
+  <isfunction>0</isfunction>
+  <isprivate>0</isprivate>
+  <plugintypeid>
+    <plugintypename></plugintypename>
+  </plugintypeid>
+</customapi>

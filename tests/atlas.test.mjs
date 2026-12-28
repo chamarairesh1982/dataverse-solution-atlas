@@ -8,9 +8,11 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildSolutionAtlas, writeSolutionAtlas } from '../src/parser/build-graph.mjs';
+import { diffAtlases } from '../src/parser/diff-atlas.mjs';
 import { createAtlasEngine } from '../src/engine.mjs';
 import { startStdioServer } from '../src/mcp-server.mjs';
 import { createHttpServer } from '../src/mcp-http.mjs';
+import worker from '../worker/mcp-worker.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -31,12 +33,16 @@ test('builds deterministic atlas with SHA-256 manifest and complete receipts', (
 
   assert.equal(r1.atlas.solution.uniqueName, 'ContosoSalesGovernance');
   assert.ok(r1.atlas.stats.typeCounts.table >= 3);
-  assert.ok(r1.atlas.stats.typeCounts.plugin_step === 3);
-  assert.ok(r1.atlas.stats.typeCounts.plugin_code === 3);
-  assert.ok(r1.atlas.stats.typeCounts.cloud_flow === 2);
-  assert.ok(r1.atlas.stats.typeCounts.web_resource === 2);
-  assert.ok(r1.atlas.stats.typeCounts.env_var === 1);
-  assert.ok(r1.atlas.stats.typeCounts.security_role === 1);
+  assert.equal(r1.atlas.stats.typeCounts.plugin_step, 3);
+  assert.equal(r1.atlas.stats.typeCounts.plugin_code, 4);
+  assert.equal(r1.atlas.stats.typeCounts.cloud_flow, 2);
+  assert.equal(r1.atlas.stats.typeCounts.bpf, 1);
+  assert.equal(r1.atlas.stats.typeCounts.custom_api, 2);
+  assert.equal(r1.atlas.stats.typeCounts.ribbon_command, 2);
+  assert.equal(r1.atlas.stats.typeCounts.pcf_control, 1);
+  assert.equal(r1.atlas.stats.typeCounts.web_resource, 2);
+  assert.equal(r1.atlas.stats.typeCounts.env_var, 1);
+  assert.equal(r1.atlas.stats.typeCounts.security_role, 1);
 
   for (const edge of r1.atlas.edges) {
     assert.ok(edge.receipt.file.length > 0, `Missing receipt file on edge ${edge.id}`);
@@ -62,6 +68,8 @@ test('detects all 8 Dynamics 365 ALM and anti-pattern rules without false positi
     'HARDCODED_ENVIRONMENT_URL',
     'UNFILTERED_DATAVERSE_FLOW_TRIGGER',
     'DEPRECATED_XRM_PAGE',
+    'RIBBON_ORPHAN_WEBRESOURCE',
+    'CUSTOM_API_MISSING_PLUGIN_TYPE',
   ];
 
   for (const rule of expectedRules) {
@@ -94,6 +102,8 @@ test('traces field usage and blast radius accurately across plugins, flows, and 
   assert.ok(types.has('plugin_step'), 'Should detect filtering attribute on plugin step');
   assert.ok(types.has('plugin_code'), 'Should detect C# plugin GetAttributeValue');
   assert.ok(types.has('cloud_flow'), 'Should detect Power Automate expression reference');
+  assert.ok(types.has('bpf'), 'Should detect Business Process Flow stage field');
+  assert.ok(types.has('pcf_control'), 'Should detect PCF bound column');
   assert.ok(types.has('web_resource'), 'Should detect form JS getAttribute');
 
   const blast = engine.callTool('analyze_blast_radius', {
@@ -189,4 +199,59 @@ test('serves HTTP MCP (/mcp, /healthz) and Web Explorer assets cleanly', async (
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('diffs two atlas snapshots accurately for ALM PR gates', () => {
+  const base = buildSolutionAtlas(SAMPLE_DIR);
+  const target = structuredClone(base);
+  target.solution.version = '1.5.0.0';
+  target.solution.managed = true;
+  // Simulate resolving the first critical risk and adding a new Env Var
+  const resolved = target.risks.shift();
+  target.stats.riskSummary.almReadinessScore = 25;
+  target.nodes.push({
+    id: 'env_var:contoso_discountthreshold',
+    urn: 'dataverse:env_var/contoso_discountthreshold',
+    type: 'env_var',
+    name: 'contoso_DiscountThreshold',
+    displayName: 'Discount Threshold',
+    layer: 'config',
+    metrics: { inDegree: 0, outDegree: 0, riskCount: 0, directImpactCount: 0 },
+  });
+
+  const diff = diffAtlases(base, target);
+  assert.equal(diff.managedTransition, 'unmanaged_to_managed');
+  assert.equal(diff.counts.addedNodes, 1);
+  assert.equal(diff.counts.resolvedRisks, 1);
+  assert.equal(diff.resolvedRisks[0].ruleId, resolved.ruleId);
+  assert.equal(diff.almScoreDelta, 25);
+});
+
+test('Cloudflare Worker remote MCP handles healthz, CORS, initialize, tools/list, and tools/call', async () => {
+  const optRes = await worker.fetch(new Request('https://example.workers.dev/mcp', { method: 'OPTIONS' }));
+  assert.equal(optRes.status, 204);
+  assert.equal(optRes.headers.get('access-control-allow-origin'), '*');
+
+  const healthRes = await worker.fetch(new Request('https://example.workers.dev/healthz'));
+  assert.equal(healthRes.status, 200);
+  const health = await healthRes.json();
+  assert.equal(health.ok, true);
+  assert.equal(health.solution, 'ContosoSalesGovernance');
+
+  const mcpRes = await worker.fetch(
+    new Request('https://example.workers.dev/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: { name: 'search_components', arguments: { type: 'custom_api' } },
+      }),
+    })
+  );
+  assert.equal(mcpRes.status, 200);
+  const mcpJson = await mcpRes.json();
+  const payload = JSON.parse(mcpJson.result.content[0].text);
+  assert.equal(payload.count, 2);
 });

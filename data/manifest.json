@@ -4,32 +4,36 @@
   "solutionVersion": "1.4.2.0",
   "atlas": {
     "file": "atlas.json",
-    "bytes": 83263,
-    "sha256": "7e6b281bd1109987511052d4eea79d15ac542e279764e1095a7d33eb8b156faa"
+    "bytes": 105847,
+    "sha256": "58c0cf1cf138300be3b104f6288b840f8228a4a122a4321a808c82de517f81d6"
   },
   "stats": {
-    "sourceFilesScanned": 16,
-    "nodeCount": 30,
-    "edgeCount": 72,
+    "sourceFilesScanned": 22,
+    "nodeCount": 37,
+    "edgeCount": 93,
     "typeCounts": {
+      "bpf": 1,
       "cloud_flow": 2,
+      "custom_api": 2,
       "env_var": 1,
       "field": 15,
-      "plugin_code": 3,
+      "pcf_control": 1,
+      "plugin_code": 4,
       "plugin_step": 3,
+      "ribbon_command": 2,
       "security_role": 1,
       "table": 3,
       "web_resource": 2
     },
     "evidenceCounts": {
-      "declared": 40,
-      "static_ref": 32
+      "declared": 59,
+      "static_ref": 34
     },
     "riskSummary": {
-      "total": 11,
+      "total": 13,
       "critical": 4,
-      "high": 6,
-      "medium": 1,
+      "high": 7,
+      "medium": 2,
       "almReadinessScore": 0,
       "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",
       "grade": "Blocked for Prod ALM"

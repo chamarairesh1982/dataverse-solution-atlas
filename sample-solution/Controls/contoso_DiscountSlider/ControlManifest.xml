@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest>
+  <control namespace="Contoso.Controls" constructor="DiscountSlider" version="1.2.0" display-name-key="Discount Slider PCF" description-key="Interactive percentage slider for opportunity discount governance." control-type="standard">
+    <property name="discountValue" display-name-key="Discount Value" of-type="Decimal" usage="bound" required="true" />
+    <resources>
+      <code path="index.ts" order="1" />
+    </resources>
+  </control>
+</manifest>

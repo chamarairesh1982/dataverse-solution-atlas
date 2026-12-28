@@ -123,8 +123,8 @@ export function buildSolutionAtlas(sourceDir) {
   };
 
   return {
-    schemaVersion: 1,
-    generator: 'dataverse-solution-atlas/0.1.0',
+    schemaVersion: 2,
+    generator: 'dataverse-solution-atlas/0.2.0',
     solution: parsed.solutionMeta,
     stats: {
       sourceFilesScanned: parsed.fileCount,

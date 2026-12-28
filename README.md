@@ -10,11 +10,11 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
 
 ---
 
-## What It Detects & Maps
+## What It Detects & Maps (v0.2)
 
-- **8 Component Types & Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps (Stage/Mode/FilteringAttributes), C# Plugin Classes, Power Automate Cloud Flows, WebResource JS, Environment Variables, and Security Roles.
-- **Blast-Radius Impact Analysis:** Click any table, column, plugin, or flow to isolate upstream & downstream dependencies (1–3 hops) with exact code excerpts.
-- **8 Citation-Pinned Dynamics 365 ALM & Anti-Pattern Rules:**
+- **12 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps (Stage/Mode/FilteringAttributes), Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, and Security Roles.
+- **Blast-Radius Impact Analysis & Solution Diffing:** Click any table, column, plugin, flow, BPF, Custom API, or PCF control to isolate upstream & downstream dependencies (1–3 hops) with exact code excerpts, or run `node src/cli.mjs diff --base v1.json --target v2.json --fail-on-new-risk` in CI PR gates.
+- **10 Citation-Pinned Dynamics 365 ALM & Anti-Pattern Rules:**
   1. `UNFILTERED_UPDATE_PLUGIN` *(Critical)* — `Update` plugin step with empty/missing `FilteringAttributes`
   2. `SYNC_HTTP_IN_PLUGIN` *(Critical)* — `HttpClient` / `WebClient` inside a synchronous plugin
   3. `HARDCODED_ENVIRONMENT_URL` *(Critical)* — Hardcoded `.crm*.dynamics.com` URL in C#, JS, or Power Automate Flow
@@ -22,8 +22,10 @@ Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse 
   5. `HARDCODED_VALIDATION` *(High)* — Raw OptionSet magic integers (`10000000x`) hardcoded in plugin validation logic
   6. `HARDCODED_GUID` *(High)* — Raw record GUID literals embedded in C# or Form JS
   7. `UNFILTERED_DATAVERSE_FLOW_TRIGGER` *(High)* — Power Automate Dataverse trigger missing `filteringattributes`
-  8. `DEPRECATED_XRM_PAGE` *(Medium)* — Legacy `Xrm.Page` client API in WebResource JS
-- **Zero-Dependency Read-Only MCP (8 Tools):** Local stdio + Stateless Streamable HTTP (`POST /mcp`, `GET /healthz`) + reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
+  8. `RIBBON_ORPHAN_WEBRESOURCE` *(High)* — `RibbonDiffXml` command invoking a `$webresource:` JS file missing from the solution
+  9. `DEPRECATED_XRM_PAGE` *(Medium)* — Legacy `Xrm.Page` client API in WebResource JS (ignoring comments)
+  10. `CUSTOM_API_MISSING_PLUGIN_TYPE` *(Medium)* — Custom API declared without a mapped `IPlugin` implementation in the solution
+- **Zero-Dependency Read-Only MCP (8 Tools):** Local stdio (`src/mcp-server.mjs`), local Streamable HTTP (`src/mcp-http.mjs`), Cloudflare Worker remote HTTP (`worker/mcp-worker.mjs`), and reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
 
 ---
 
@@ -48,7 +50,21 @@ npm test
 # 5. Build static bundle & deploy to Firebase Hosting
 node scripts/build-web.mjs
 npx -y firebase-tools@latest deploy --only hosting --project dataverse-solution-atlas
+
+# 6. Deploy the optional Cloudflare Worker Remote HTTP MCP endpoint
+cd worker
+npx wrangler deploy
 ```
+
+### Automated GitHub Actions CI, PR Previews & Auto-Deploy
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs build verification, automated tests, and the CLI ALM audit on every push and PR. To enable automatic live deploys on `main` and automatic Firebase PR preview channels, configure the GitHub repository secret `FIREBASE_SERVICE_ACCOUNT_DATAVERSE_SOLUTION_ATLAS`:
+
+```sh
+npx -y firebase-tools@latest init hosting:github
+```
+
+See [`docs/ARTICLE_AND_SHOWCASE_KIT.md`](docs/ARTICLE_AND_SHOWCASE_KIT.md) for the companion Medium/Blogger write-up draft and GitHub profile pinning guide.
 
 ## Run on Your Own Unpacked Dynamics 365 Solution
 

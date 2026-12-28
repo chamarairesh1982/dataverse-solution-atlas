@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RibbonDiffXml>
+  <CommandDefinitions>
+    <CommandDefinition Id="contoso.opportunity.Command.RequestApproval">
+      <Actions>
+        <JavaScriptFunction FunctionName="Contoso.OpportunityForm.onLoad" Library="$webresource:contoso_opportunity_form.js" />
+      </Actions>
+    </CommandDefinition>
+    <CommandDefinition Id="contoso.opportunity.Command.LegacyExport">
+      <Actions>
+        <JavaScriptFunction FunctionName="LegacyExport.run" Library="$webresource:contoso_legacy_missing.js" />
+      </Actions>
+    </CommandDefinition>
+  </CommandDefinitions>
+</RibbonDiffXml>

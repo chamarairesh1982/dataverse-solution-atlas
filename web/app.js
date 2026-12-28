@@ -6,11 +6,15 @@
 (function () {
   const TYPE_META = {
     web_resource: { label: 'Web Resources', lane: 0, colorVar: '--type-web_resource' },
+    ribbon_command: { label: 'Ribbon Commands', lane: 0, colorVar: '--type-ribbon_command' },
+    pcf_control: { label: 'PCF Controls', lane: 0, colorVar: '--type-pcf_control' },
     table: { label: 'Tables', lane: 1, colorVar: '--type-table' },
     field: { label: 'Columns', lane: 1, colorVar: '--type-field' },
     plugin_step: { label: 'Plugin Steps', lane: 2, colorVar: '--type-plugin_step' },
+    custom_api: { label: 'Custom APIs', lane: 2, colorVar: '--type-custom_api' },
     plugin_code: { label: 'C# Plugins', lane: 3, colorVar: '--type-plugin_code' },
     cloud_flow: { label: 'Cloud Flows', lane: 3, colorVar: '--type-cloud_flow' },
+    bpf: { label: 'BPFs', lane: 3, colorVar: '--type-bpf' },
     env_var: { label: 'Env Vars', lane: 4, colorVar: '--type-env_var' },
     security_role: { label: 'Security Roles', lane: 4, colorVar: '--type-security_role' },
   };
@@ -477,7 +481,7 @@
       '# Local stdio MCP (Claude Code / Codex / Antigravity)',
       'claude mcp add --transport stdio dataverse-atlas -- node "/path/to/dataverse-solution-atlas/src/mcp-server.mjs" --atlas "/path/to/atlas.json"',
       '',
-      '# Stateless Streamable HTTP MCP (running on this server)',
+      '# Remote Cloudflare Worker Streamable HTTP MCP (deploy via `cd worker && npx wrangler deploy`)',
       `POST ${window.location.origin}/mcp`,
       '{"jsonrpc":"2.0","id":1,"method":"tools/list"}',
     ].join('\n');

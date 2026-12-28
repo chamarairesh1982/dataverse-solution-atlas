@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Activity x:Class="XrmWorkflowContosoOpportunityBpf"
+  xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+  xmlns:mcwb="clr-namespace:Microsoft.Crm.Workflow.BusinessProcessFlowActivities;assembly=Microsoft.Crm.Workflow"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <mcwb:ProcessDefinition Name="Opportunity Sales Governance BPF" UniqueName="contoso_opportunitygovernancebpf" PrimaryEntity="opportunity">
+    <mcwb:StageStep Name="Qualify Discount" EntityName="opportunity">
+      <mcwb:Control DataFieldName="estimatedvalue" ControlId="estimatedvalue" />
+      <mcwb:Control DataFieldName="discountpercentage" ControlId="discountpercentage" />
+      <mcwb:Control DataFieldName="parentaccountid" ControlId="parentaccountid" />
+    </mcwb:StageStep>
+    <mcwb:StageStep Name="Finance Approval" EntityName="contoso_approvalrequest">
+      <mcwb:Control DataFieldName="contoso_decision" ControlId="contoso_decision" />
+      <mcwb:Control DataFieldName="contoso_approvercomment" ControlId="contoso_approvercomment" />
+    </mcwb:StageStep>
+    <mcwb:StageStep Name="Close Governance" EntityName="opportunity">
+      <mcwb:Control DataFieldName="contoso_approvalstate" ControlId="contoso_approvalstate" />
+    </mcwb:StageStep>
+  </mcwb:ProcessDefinition>
+</Activity>

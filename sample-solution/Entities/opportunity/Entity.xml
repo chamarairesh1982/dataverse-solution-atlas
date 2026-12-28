@@ -55,6 +55,20 @@
         <formLibraries>
           <Library name="contoso_opportunity_form.js" />
         </formLibraries>
+        <controlDescriptions>
+          <controlDescription forControl="{9f2a10bb-3c14-4d88-9022-112233445566}">
+            <customControl id="{4273EDBD-AC1D-40d3-9FB2-095C621B552D}" formFactor="0">
+              <parameters>
+                <datafieldname>discountpercentage</datafieldname>
+              </parameters>
+            </customControl>
+            <customControl formFactor="0" name="Contoso.Controls.DiscountSlider">
+              <parameters>
+                <discountValue>discountpercentage</discountValue>
+              </parameters>
+            </customControl>
+          </controlDescription>
+        </controlDescriptions>
       </systemform>
     </forms>
   </FormXml>

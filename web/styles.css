@@ -21,6 +21,10 @@
   --type-plugin_code: #c084fc;
   --type-cloud_flow: #34d399;
   --type-web_resource: #fbbf24;
+  --type-ribbon_command: #fb923c;
+  --type-pcf_control: #facc15;
+  --type-bpf: #22d3ee;
+  --type-custom_api: #818cf8;
   --type-env_var: #2dd4bf;
   --type-security_role: #f472b6;
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -50,6 +54,10 @@
   --type-plugin_code: #9333ea;
   --type-cloud_flow: #059669;
   --type-web_resource: #d97706;
+  --type-ribbon_command: #ea580c;
+  --type-pcf_control: #ca8a04;
+  --type-bpf: #0891b2;
+  --type-custom_api: #4f46e5;
   --type-env_var: #0d9488;
   --type-security_role: #db2777;
 }

@@ -45,8 +45,8 @@ export function extractFirstTag(xml, tagName) {
   };
 }
 
-export function extractAllTags(xml, tagName) {
-  const re = new RegExp(`<${tagName}\\b([^>]*)>([\\s\\S]*?)<\\/${tagName}>`, 'gi');
+export function extractAllTags(xml, tagName, { caseSensitive = false } = {}) {
+  const re = new RegExp(`<${tagName}\\b([^>]*)>([\\s\\S]*?)<\\/${tagName}>`, caseSensitive ? 'g' : 'gi');
   const results = [];
   let m;
   while ((m = re.exec(xml)) !== null) {

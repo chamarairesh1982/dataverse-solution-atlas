@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<customapi uniquename="contoso_ApproveDiscount">
+  <displayname default="Approve Opportunity Discount">
+    <label description="Approve Opportunity Discount" languagecode="1033" />
+  </displayname>
+  <bindingtype>1</bindingtype>
+  <boundentitylogicalname>opportunity</boundentitylogicalname>
+  <isfunction>0</isfunction>
+  <isprivate>0</isprivate>
+  <plugintypeid>
+    <plugintypename>Contoso.Sales.Plugins.DiscountApprovalApiPlugin</plugintypename>
+  </plugintypeid>
+  <customapirequestparameters>
+    <customapirequestparameter uniquename="DiscountPercent">
+      <type>1</type>
+    </customapirequestparameter>
+  </customapirequestparameters>
+  <customapiresponseproperties>
+    <customapiresponseproperty uniquename="Approved">
+      <type>0</type>
+    </customapiresponseproperty>
+  </customapiresponseproperties>
+</customapi>

@@ -248,6 +248,36 @@ export function auditParsedSolution(parsed) {
     }
   }
 
+  // Rule 9: RibbonDiffXml references missing $webresource library
+  for (const orphan of parsed.ribbonOrphans || []) {
+    addFinding({
+      ruleId: 'RIBBON_ORPHAN_WEBRESOURCE',
+      title: `Ribbon command references missing WebResource (${orphan.missingLibrary})`,
+      severity: 'high',
+      category: 'alm',
+      componentId: orphan.componentId,
+      summary: `Ribbon CommandDefinition "${orphan.commandId}" invokes $webresource:${orphan.missingLibrary}, which is not packaged in this unpacked solution and will fail at runtime or block solution import.`,
+      remediation: 'Add the missing JavaScript WebResource to the solution or remove the orphaned RibbonDiffXml CommandDefinition.',
+      receipt: orphan.receipt,
+    });
+  }
+
+  // Rule 10: Custom API missing backing PluginType in solution
+  for (const issue of parsed.customApiIssues || []) {
+    addFinding({
+      ruleId: 'CUSTOM_API_MISSING_PLUGIN_TYPE',
+      title: `Custom API "${issue.uniqueName}" has no mapped plugin implementation in solution`,
+      severity: 'medium',
+      category: 'maintainability',
+      componentId: issue.apiId,
+      summary: issue.pluginTypeName
+        ? `Custom API "${issue.uniqueName}" declares PluginType "${issue.pluginTypeName}", but no matching C# IPlugin class was found in the unpacked source tree.`
+        : `Custom API "${issue.uniqueName}" has an empty <plugintypename> declaration.`,
+      remediation: 'Register and package the backing IPlugin assembly/source with the Custom API or document that it intentionally acts as a trigger-only event API.',
+      receipt: issue.receipt,
+    });
+  }
+
   // Deterministic ordering: critical -> high -> medium, then file + line
   const sevRank = { critical: 0, high: 1, medium: 2 };
   findings.sort(
