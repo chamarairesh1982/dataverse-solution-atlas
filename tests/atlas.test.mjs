@@ -6,9 +6,13 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 import { buildSolutionAtlas, writeSolutionAtlas } from '../src/parser/build-graph.mjs';
+import { buildSolutionAtlasFromFiles } from '../src/parser/build-graph-core.mjs';
+import { extractZipTextFiles } from '../src/parser/zip-reader.mjs';
 import { diffAtlases } from '../src/parser/diff-atlas.mjs';
+import { formatPrCommentMarkdown } from '../scripts/pr-comment.mjs';
 import { createAtlasEngine } from '../src/engine.mjs';
 import { startStdioServer } from '../src/mcp-server.mjs';
 import { createHttpServer } from '../src/mcp-http.mjs';
@@ -40,6 +44,7 @@ test('builds deterministic atlas with SHA-256 manifest and complete receipts', (
   assert.equal(r1.atlas.stats.typeCounts.custom_api, 2);
   assert.equal(r1.atlas.stats.typeCounts.ribbon_command, 2);
   assert.equal(r1.atlas.stats.typeCounts.pcf_control, 1);
+  assert.equal(r1.atlas.stats.typeCounts.business_rule, 1);
   assert.equal(r1.atlas.stats.typeCounts.web_resource, 2);
   assert.equal(r1.atlas.stats.typeCounts.env_var, 1);
   assert.equal(r1.atlas.stats.typeCounts.security_role, 1);
@@ -70,6 +75,11 @@ test('detects all 8 Dynamics 365 ALM and anti-pattern rules without false positi
     'DEPRECATED_XRM_PAGE',
     'RIBBON_ORPHAN_WEBRESOURCE',
     'CUSTOM_API_MISSING_PLUGIN_TYPE',
+    'FLOW_INFINITE_LOOP_RISK',
+    'RETRIEVEMULTIPLE_NO_TOPCOUNT',
+    'SECURITY_ROLE_GLOBAL_DELETE',
+    'MISSING_PUBLISHER_PREFIX',
+    'BUSINESS_RULE_JS_CONFLICT',
   ];
 
   for (const rule of expectedRules) {
@@ -254,4 +264,67 @@ test('Cloudflare Worker remote MCP handles healthz, CORS, initialize, tools/list
   const mcpJson = await mcpRes.json();
   const payload = JSON.parse(mcpJson.result.content[0].text);
   assert.equal(payload.count, 2);
+});
+
+function createTestZip(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const [name, text] of entries) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const rawBuf = Buffer.from(text, 'utf8');
+    const compBuf = zlib.deflateRawSync(rawBuf);
+
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(compBuf.length, 18);
+    lh.writeUInt32LE(rawBuf.length, 22);
+    lh.writeUInt16LE(nameBuf.length, 26);
+    localParts.push(lh, nameBuf, compBuf);
+
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(20, 4);
+    ch.writeUInt16LE(20, 6);
+    ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(compBuf.length, 20);
+    ch.writeUInt32LE(rawBuf.length, 24);
+    ch.writeUInt16LE(nameBuf.length, 28);
+    ch.writeUInt32LE(offset, 42);
+    centralParts.push(ch, nameBuf);
+
+    offset += lh.length + nameBuf.length + compBuf.length;
+  }
+
+  const centralBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+
+  return Buffer.concat([...localParts, centralBuf, eocd]);
+}
+
+test('zero-dependency browser ZIP reader parses deflated Solution.zip and formats PR Markdown', async () => {
+  const zipBuf = createTestZip([
+    ['Other/Solution.xml', fs.readFileSync(path.join(SAMPLE_DIR, 'Other/Solution.xml'), 'utf8')],
+    ['Entities/account/Entity.xml', fs.readFileSync(path.join(SAMPLE_DIR, 'Entities/account/Entity.xml'), 'utf8')],
+    ['Roles/ContosoSalesApprover.xml', fs.readFileSync(path.join(SAMPLE_DIR, 'Roles/ContosoSalesApprover.xml'), 'utf8')],
+  ]);
+  const extracted = await extractZipTextFiles(zipBuf.buffer.slice(zipBuf.byteOffset, zipBuf.byteOffset + zipBuf.byteLength));
+  const atlas = buildSolutionAtlasFromFiles(extracted, 'TestZip');
+
+  assert.equal(atlas.solution.uniqueName, 'ContosoSalesGovernance');
+  assert.ok(atlas.nodes.some((n) => n.id === 'table:account'));
+  assert.ok(atlas.risks.some((r) => r.ruleId === 'MISSING_PUBLISHER_PREFIX'));
+
+  const diff = diffAtlases(atlas, atlas);
+  const md = formatPrCommentMarkdown(diff);
+  assert.ok(md.includes('Dataverse Solution Atlas'));
+  assert.ok(md.includes('ALM Readiness Score'));
 });

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+  xmlns:mcwb="clr-namespace:Microsoft.Crm.Workflow.BusinessRuleActivities;assembly=Microsoft.Crm.Workflow">
+  <mcwb:BusinessRule Name="Opportunity High Discount Requirement" UniqueName="contoso_opportunitydiscountrule" PrimaryEntity="opportunity" Scope="AllForms">
+    <mcwb:ConditionField AttributeName="discountpercentage" Operator="GreaterThan" Value="15" />
+    <mcwb:SetFieldRequiredLevel AttributeName="contoso_approvalstate" RequiredLevel="Required" />
+    <mcwb:SetAttributeValue AttributeName="discountpercentage" Value="15" />
+  </mcwb:BusinessRule>
+</Activity>

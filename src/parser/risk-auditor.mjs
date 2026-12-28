@@ -157,6 +157,23 @@ export function auditParsedSolution(parsed) {
           receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
         });
       }
+
+      // Rule 12: QueryExpression without TopCount or PageInfo (unbounded RetrieveMultiple)
+      for (const m of findCodeMatches(content, /new\s+QueryExpression\s*\(/g)) {
+        const windowText = content.slice(m.index, m.index + 600);
+        if (!/\b(?:TopCount|PageInfo)\b/.test(windowText)) {
+          addFinding({
+            ruleId: 'RETRIEVEMULTIPLE_NO_TOPCOUNT',
+            title: 'QueryExpression has no TopCount or PageInfo bound',
+            severity: 'high',
+            category: 'performance',
+            componentId,
+            summary: 'Executing RetrieveMultiple without TopCount or explicit PageInfo risks returning up to 5,000 rows per call, degrading plugin latency and memory usage.',
+            remediation: 'Set query.TopCount or query.PageInfo = new PagingInfo { Count = ..., PageNumber = 1 } and restrict ColumnSet explicitly.',
+            receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+          });
+        }
+      }
     }
 
     if (kind === 'cloud_flow') {
@@ -275,6 +292,62 @@ export function auditParsedSolution(parsed) {
         : `Custom API "${issue.uniqueName}" has an empty <plugintypename> declaration.`,
       remediation: 'Register and package the backing IPlugin assembly/source with the Custom API or document that it intentionally acts as a trigger-only event API.',
       receipt: issue.receipt,
+    });
+  }
+
+  // Rule 11: Power Automate self-trigger infinite loop risk
+  for (const lp of parsed.flowLoopCandidates || []) {
+    addFinding({
+      ruleId: 'FLOW_INFINITE_LOOP_RISK',
+      title: `Cloud Flow "${lp.flowName}" updates the same table it triggers on (${lp.table})`,
+      severity: 'critical',
+      category: 'performance',
+      componentId: lp.flowId,
+      summary: `Trigger "${lp.triggerName}" fires on Update of "${lp.table}" with no filteringattributes or trigger condition while action "${lp.actionName}" writes back to "${lp.table}", risking an infinite Power Automate loop.`,
+      remediation: 'Add explicit Select Columns (filteringattributes) and/or a Trigger Condition checking that the updated state has not already been applied.',
+      receipt: lp.receipt,
+    });
+  }
+
+  // Rule 13: Security Role grants Global-scope Delete privilege
+  for (const priv of parsed.globalDeletePrivileges || []) {
+    addFinding({
+      ruleId: 'SECURITY_ROLE_GLOBAL_DELETE',
+      title: `Security Role "${priv.roleName}" grants Organization-wide Delete on ${priv.table}`,
+      severity: 'medium',
+      category: 'alm',
+      componentId: priv.roleId,
+      summary: `Privilege ${priv.privilegeName} is set to Global (Organization) depth, allowing any holder of this role to delete all "${priv.table}" records across every business unit.`,
+      remediation: 'Apply least-privilege depth (User or Business Unit) or replace Delete with Deactivate/StateCode governance.',
+      receipt: priv.receipt,
+    });
+  }
+
+  // Rule 14: Publisher prefix mismatch (e.g. leftover default new_ prefix)
+  for (const pm of parsed.prefixMismatches || []) {
+    addFinding({
+      ruleId: 'MISSING_PUBLISHER_PREFIX',
+      title: `${pm.kindLabel} "${pm.logicalName}" uses "${pm.foundPrefix}" instead of publisher prefix "${pm.expectedPrefix}"`,
+      severity: 'medium',
+      category: 'alm',
+      componentId: pm.componentId,
+      summary: `Component "${pm.logicalName}" does not match the Solution.xml publisher customization prefix ("${pm.expectedPrefix}"), indicating a default-publisher leak or cross-solution dependency.`,
+      remediation: `Recreate the ${pm.kindLabel} under the "${pm.expectedPrefix}" publisher before promoting to Test/Production.`,
+      receipt: pm.receipt,
+    });
+  }
+
+  // Rule 15: Business Rule and Client JS WebResource both target the same column
+  for (const cf of parsed.businessRuleConflicts || []) {
+    addFinding({
+      ruleId: 'BUSINESS_RULE_JS_CONFLICT',
+      title: `Business Rule "${cf.ruleName}" overlaps with client JS on ${cf.fieldId.replace(/^field:/, '')}`,
+      severity: 'medium',
+      category: 'maintainability',
+      componentId: cf.componentId,
+      summary: `Both Business Rule "${cf.ruleName}" and WebResource(s) (${cf.webResources.join(', ')}) manipulate "${cf.fieldId.replace(/^field:/, '')}", creating race conditions on form load/change.`,
+      remediation: 'Consolidate client-side UI logic for this column into either a single Business Rule or a single modern formContext script.',
+      receipt: cf.receipt,
     });
   }
 

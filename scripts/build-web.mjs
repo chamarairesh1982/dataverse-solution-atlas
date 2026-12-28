@@ -14,17 +14,33 @@ const WEB_DIR = path.join(ROOT, 'web');
 const SAMPLE_DIR = path.join(ROOT, 'sample-solution');
 const DIST_DIR = path.join(ROOT, 'dist');
 const DIST_DATA = path.join(DIST_DIR, 'data');
+const DIST_LIB = path.join(DIST_DIR, 'lib');
+const PARSER_DIR = path.join(ROOT, 'src', 'parser');
 
 const SITE_URL = (process.env.ATLAS_SITE_URL || 'https://dataverse-solution-atlas.web.app').replace(/\/+$/, '');
 
 fs.rmSync(DIST_DIR, { recursive: true, force: true });
 fs.mkdirSync(DIST_DATA, { recursive: true });
+fs.mkdirSync(DIST_LIB, { recursive: true });
 
 // 1. Copy web static assets
 for (const entry of fs.readdirSync(WEB_DIR, { withFileTypes: true })) {
   if (entry.isFile()) {
     fs.copyFileSync(path.join(WEB_DIR, entry.name), path.join(DIST_DIR, entry.name));
   }
+}
+
+// 1b. Copy pure runtime-agnostic parser/ZIP/diff ES modules for 100% client-side browser parsing
+const BROWSER_MODULES = [
+  'xml-utils.mjs',
+  'parse-solution-core.mjs',
+  'risk-auditor.mjs',
+  'build-graph-core.mjs',
+  'diff-atlas.mjs',
+  'zip-reader.mjs',
+];
+for (const mod of BROWSER_MODULES) {
+  fs.copyFileSync(path.join(PARSER_DIR, mod), path.join(DIST_LIB, mod));
 }
 
 // 2. Build deterministic SHA-256 sample atlas into both data/ and dist/data/

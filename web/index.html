@@ -33,10 +33,14 @@
       <div class="view-tabs" role="tablist" aria-label="Workspace view">
         <button type="button" class="tab-btn" data-tab="graph" aria-selected="true">Graph</button>
         <button type="button" class="tab-btn" data-tab="risks" aria-selected="false">Risks <span id="risk-tab-count" class="count-chip">0</span></button>
+        <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Diff</button>
         <button type="button" class="tab-btn" data-tab="export" aria-selected="false">Mermaid &amp; MCP</button>
       </div>
-      <button type="button" id="load-atlas-btn" class="icon-btn" title="Load a locally built atlas.json — 100% browser-local, nothing uploaded">⬆ Load atlas.json</button>
-      <input type="file" id="load-atlas-file" accept=".json,application/json" hidden>
+      <button type="button" id="load-atlas-btn" class="icon-btn" title="Open MySolution.zip or atlas.json — 100% browser-local, nothing uploaded">⬆ Open .zip / JSON</button>
+      <input type="file" id="load-atlas-file" accept=".zip,.json,application/zip,application/json" hidden>
+      <button type="button" id="load-folder-btn" class="icon-btn" title="Open an unpacked solution folder (pac solution unpack) — 100% browser-local">📁 Folder</button>
+      <input type="file" id="load-folder-input" webkitdirectory directory multiple hidden>
+      <button type="button" id="download-atlas-btn" class="icon-btn" title="Download the current atlas.json for your local MCP server">⬇ JSON</button>
       <button type="button" id="reset-sample-btn" class="icon-btn" hidden title="Switch back to the built-in ContosoSalesGovernance sample">↺ Sample</button>
       <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Blueprint Dark / Engineering Paper Light">☀ Light</button>
     </div>
@@ -120,6 +124,23 @@
           </div>
         </div>
         <div id="risk-list" class="risk-list"></div>
+      </section>
+
+      <section id="view-diff" class="view-panel" aria-label="Solution snapshot and layer diff" hidden>
+        <div class="risk-header">
+          <div>
+            <h2>Solution Snapshot &amp; Layer Diff</h2>
+            <p class="muted">Compare the currently loaded solution against another <code>.zip</code> or <code>atlas.json</code> 100% locally in your browser.</p>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" id="diff-load-btn" class="primary-btn">Compare Against .zip / JSON</button>
+            <input type="file" id="diff-target-file" accept=".zip,.json,application/zip,application/json" hidden>
+            <button type="button" id="diff-demo-btn" class="mini-btn">Preview Hardened v1.5 Diff</button>
+            <button type="button" id="copy-pr-md" class="mini-btn" hidden>Copy PR Markdown</button>
+          </div>
+        </div>
+        <div id="diff-summary" class="diff-summary"></div>
+        <div id="diff-details" class="risk-list"></div>
       </section>
 
       <section id="view-export" class="view-panel" aria-label="Mermaid export and MCP setup" hidden>
@@ -206,6 +227,13 @@
     </aside>
   </div>
 
-  <script src="./app.js" defer></script>
+  <div id="drop-overlay" class="drop-overlay" hidden>
+    <div class="drop-card">
+      <strong>Drop Dynamics 365 <code>.zip</code> or <code>atlas.json</code></strong>
+      <p>Parsed 100% locally in your browser — nothing leaves your machine.</p>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

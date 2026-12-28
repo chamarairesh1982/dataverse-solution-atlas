@@ -34,6 +34,15 @@
             }
           }
         },
+        "Stamp_Opportunity_Pending": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "entityName": "opportunities",
+              "item/contoso_approvalstate": 100000001
+            }
+          }
+        },
         "Notify_Dev_Webhook": {
           "type": "Http",
           "inputs": {

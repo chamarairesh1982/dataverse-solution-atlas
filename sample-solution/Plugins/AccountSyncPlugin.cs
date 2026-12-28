@@ -30,6 +30,11 @@ namespace Contoso.Sales.Plugins
                 throw new InvalidPluginExecutionException("Blocked UK credit hold cannot be edited directly.");
             }
 
+            // Anti-pattern: unbounded QueryExpression without TopCount or PageInfo
+            var openOppsQuery = new QueryExpression("opportunity");
+            openOppsQuery.ColumnSet = new ColumnSet("estimatedvalue");
+            var relatedOpps = service.RetrieveMultiple(openOppsQuery);
+
             // Anti-pattern: synchronous external HTTP call inside a Dataverse plugin
             using (var http = new HttpClient())
             {

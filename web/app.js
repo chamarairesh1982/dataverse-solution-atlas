@@ -1,13 +1,19 @@
 /**
- * Interactive browser explorer for Dataverse Solution Atlas.
+ * Interactive browser explorer for Dataverse Solution Atlas (v0.3.0).
  * Zero external libraries — deterministic swimlane SVG layout, pan/zoom,
- * blast-radius isolation, exact file:line receipts, Mermaid & live HTTP MCP probe.
+ * 100% browser-local .zip / unpacked folder parsing, visual Diff tab,
+ * blast-radius isolation, exact file:line receipts, Mermaid & live Cloudflare MCP probe.
  */
+import { extractZipTextFiles } from './lib/zip-reader.mjs';
+import { buildSolutionAtlasFromFiles } from './lib/build-graph-core.mjs';
+import { diffAtlases } from './lib/diff-atlas.mjs';
+
 (function () {
   const TYPE_META = {
     web_resource: { label: 'Web Resources', lane: 0, colorVar: '--type-web_resource' },
     ribbon_command: { label: 'Ribbon Commands', lane: 0, colorVar: '--type-ribbon_command' },
     pcf_control: { label: 'PCF Controls', lane: 0, colorVar: '--type-pcf_control' },
+    business_rule: { label: 'Business Rules', lane: 0, colorVar: '--type-business_rule' },
     table: { label: 'Tables', lane: 1, colorVar: '--type-table' },
     field: { label: 'Columns', lane: 1, colorVar: '--type-field' },
     plugin_step: { label: 'Plugin Steps', lane: 2, colorVar: '--type-plugin_step' },
@@ -40,6 +46,7 @@
     blastMode: false,
     blastDepth: 2,
     riskSeverity: 'all',
+    lastDiff: null,
     viewBox: { x: -30, y: -20, w: 1320, h: 680 },
     positions: new Map(),
   };
@@ -613,23 +620,194 @@
       }
     });
 
-    // Browser-local atlas.json loader (100% client-side privacy)
+    // Browser-local .zip / atlas.json / unpacked folder loaders (100% client-side privacy)
+    async function parseDroppedFile(file) {
+      if (file.name.toLowerCase().endsWith('.zip')) {
+        const buf = await file.arrayBuffer();
+        const fileMap = await extractZipTextFiles(buf);
+        return buildSolutionAtlasFromFiles(fileMap, file.name.replace(/\.zip$/i, ''));
+      }
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges) || !parsed.solution) {
+        throw new Error('File does not look like a valid Dataverse Solution Atlas JSON or Solution .zip.');
+      }
+      return parsed;
+    }
+
+    function formatDiffMarkdown(diff) {
+      const sign = diff.almScoreDelta > 0 ? `+${diff.almScoreDelta}` : String(diff.almScoreDelta);
+      const lines = [
+        `## Dataverse Solution Atlas — ALM Diff (${diff.base.uniqueName} v${diff.base.version} → v${diff.target.version})`,
+        `- **ALM Score:** ${diff.base.almReadinessScore} → ${diff.target.almReadinessScore} (${sign})`,
+        `- **Layer Transition:** \`${diff.managedTransition}\``,
+        `- **Components:** +${diff.counts.addedNodes} added / −${diff.counts.removedNodes} removed`,
+        `- **ALM Risks:** +${diff.counts.newRisks} new / −${diff.counts.resolvedRisks} resolved`,
+      ];
+      if (diff.newRisks.length) {
+        lines.push('', '### New Risks');
+        diff.newRisks.forEach((r) => lines.push(`- [${r.severity.toUpperCase()}] \`${r.ruleId}\` — ${r.title} (\`${r.receipt.file}:${r.receipt.line}\`)`));
+      }
+      if (diff.resolvedRisks.length) {
+        lines.push('', '### Resolved Risks');
+        diff.resolvedRisks.forEach((r) => lines.push(`- ~~[${r.severity.toUpperCase()}] \`${r.ruleId}\`~~ — ${r.title}`));
+      }
+      return lines.join('\n');
+    }
+
+    function renderDiffResult(diff) {
+      state.lastDiff = diff;
+      $('#copy-pr-md').hidden = false;
+      const sign = diff.almScoreDelta > 0 ? `+${diff.almScoreDelta}` : String(diff.almScoreDelta);
+      $('#diff-summary').innerHTML = `
+        <div class="stat-card"><strong>${diff.base.almReadinessScore} → ${diff.target.almReadinessScore} (${sign})</strong><span>ALM Score Delta</span></div>
+        <div class="stat-card"><strong>+${diff.counts.addedNodes} / −${diff.counts.removedNodes}</strong><span>Components</span></div>
+        <div class="stat-card"><strong style="color:var(--critical)">+${diff.counts.newRisks}</strong><span>New Risks</span></div>
+        <div class="stat-card"><strong style="color:var(--ok)">−${diff.counts.resolvedRisks}</strong><span>Resolved Risks</span></div>
+        <div class="stat-card"><strong>${escapeHtml(diff.managedTransition)}</strong><span>Layer Transition</span></div>
+      `;
+
+      const blocks = [];
+      for (const r of diff.newRisks) {
+        blocks.push(`<article class="risk-card sev-critical">
+          <div class="risk-card-top"><span class="sev-tag critical">NEW RISK · ${escapeHtml(r.severity)}</span><code>${escapeHtml(r.ruleId)}</code></div>
+          <h3>${escapeHtml(r.title)}</h3>
+          <p>${escapeHtml(r.receipt.file)}:${r.receipt.line} — ${escapeHtml(r.receipt.excerpt)}</p>
+        </article>`);
+      }
+      for (const r of diff.resolvedRisks) {
+        blocks.push(`<article class="risk-card" style="border-left-color:var(--ok)">
+          <div class="risk-card-top"><span class="sev-tag" style="color:var(--ok)">RESOLVED · ${escapeHtml(r.severity)}</span><code>${escapeHtml(r.ruleId)}</code></div>
+          <h3>${escapeHtml(r.title)}</h3>
+          <p>${escapeHtml(r.receipt.file)}:${r.receipt.line}</p>
+        </article>`);
+      }
+      for (const n of diff.addedNodes) {
+        blocks.push(`<article class="risk-card" style="border-left-color:var(--accent)">
+          <div class="risk-card-top"><span class="sev-tag medium">ADDED ${escapeHtml(n.type)}</span><code>${escapeHtml(n.urn)}</code></div>
+          <h3>${escapeHtml(n.displayName)}</h3>
+        </article>`);
+      }
+      $('#diff-details').innerHTML = blocks.length
+        ? blocks.join('')
+        : '<p class="muted">No differences detected between the two snapshots.</p>';
+    }
+
     $('#load-atlas-btn').addEventListener('click', () => $('#load-atlas-file').click());
     $('#load-atlas-file').addEventListener('change', async (ev) => {
       const file = ev.target.files?.[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges) || !parsed.solution) {
-          throw new Error('File does not look like a valid Dataverse Solution Atlas JSON.');
-        }
-        applyAtlas(parsed, `Local file: ${file.name} (browser-local, not uploaded)`);
+        const parsed = await parseDroppedFile(file);
+        applyAtlas(parsed, `Local file: ${file.name} (100% browser-local)`);
         $('#reset-sample-btn').hidden = false;
       } catch (err) {
         $('#sol-subtitle').textContent = `Load error: ${err.message}`;
       } finally {
         ev.target.value = '';
+      }
+    });
+
+    $('#load-folder-btn').addEventListener('click', () => $('#load-folder-input').click());
+    $('#load-folder-input').addEventListener('change', async (ev) => {
+      const fileList = [...(ev.target.files || [])];
+      if (!fileList.length) return;
+      try {
+        const fileMap = new Map();
+        const textExts = ['.xml', '.xaml', '.json', '.cs', '.js', '.ts'];
+        for (const f of fileList) {
+          const rel = (f.webkitRelativePath || f.name).replace(/^[^/]+\//, '');
+          const isText = textExts.some((ext) => rel.toLowerCase().endsWith(ext));
+          fileMap.set(rel, isText ? await f.text() : '');
+        }
+        const rootName = (fileList[0].webkitRelativePath || 'UnpackedFolder').split('/')[0];
+        const atlas = buildSolutionAtlasFromFiles(fileMap, rootName);
+        applyAtlas(atlas, `Local folder: ${rootName} (${fileList.length} files, browser-local)`);
+        $('#reset-sample-btn').hidden = false;
+      } catch (err) {
+        $('#sol-subtitle').textContent = `Folder parse error: ${err.message}`;
+      } finally {
+        ev.target.value = '';
+      }
+    });
+
+    $('#download-atlas-btn').addEventListener('click', () => {
+      if (!state.atlas) return;
+      const blob = new Blob([JSON.stringify(state.atlas, null, 2) + '\n'], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${state.atlas.solution.uniqueName || 'solution'}-atlas.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+
+    $('#diff-load-btn').addEventListener('click', () => $('#diff-target-file').click());
+    $('#diff-target-file').addEventListener('change', async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file || !state.atlas) return;
+      try {
+        const targetAtlas = await parseDroppedFile(file);
+        renderDiffResult(diffAtlases(state.atlas, targetAtlas));
+      } catch (err) {
+        $('#diff-details').innerHTML = `<p class="muted">Diff error: ${escapeHtml(err.message)}</p>`;
+      } finally {
+        ev.target.value = '';
+      }
+    });
+
+    $('#diff-demo-btn').addEventListener('click', () => {
+      if (!state.atlas) return;
+      const hardened = structuredClone(state.atlas);
+      hardened.solution.version = '1.5.0.0';
+      hardened.solution.managed = true;
+      hardened.risks = hardened.risks.filter((r) => r.severity !== 'critical');
+      hardened.stats.riskSummary.critical = 0;
+      hardened.stats.riskSummary.total = hardened.risks.length;
+      hardened.stats.riskSummary.almReadinessScore = Math.min(100, Math.max(45, state.atlas.stats.riskSummary.almReadinessScore + 65));
+      hardened.nodes.push({
+        id: 'env_var:contoso_discountpolicyurl',
+        urn: 'dataverse:env_var/contoso_discountpolicyurl',
+        type: 'env_var',
+        name: 'contoso_DiscountPolicyUrl',
+        displayName: 'Discount Policy API URL',
+        layer: 'config',
+        metrics: { inDegree: 0, outDegree: 0, riskCount: 0, directImpactCount: 0 },
+      });
+      renderDiffResult(diffAtlases(state.atlas, hardened));
+    });
+
+    $('#copy-pr-md').addEventListener('click', async () => {
+      if (state.lastDiff && navigator.clipboard) {
+        await navigator.clipboard.writeText(formatDiffMarkdown(state.lastDiff));
+        $('#copy-pr-md').textContent = 'Copied PR Markdown!';
+        setTimeout(() => { $('#copy-pr-md').textContent = 'Copy PR Markdown'; }, 1200);
+      }
+    });
+
+    // Global drag-and-drop for .zip or atlas.json
+    let dragDepth = 0;
+    window.addEventListener('dragenter', (ev) => {
+      ev.preventDefault();
+      dragDepth++;
+      $('#drop-overlay').hidden = false;
+    });
+    window.addEventListener('dragover', (ev) => ev.preventDefault());
+    window.addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) $('#drop-overlay').hidden = true;
+    });
+    window.addEventListener('drop', async (ev) => {
+      ev.preventDefault();
+      dragDepth = 0;
+      $('#drop-overlay').hidden = true;
+      const file = ev.dataTransfer?.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = await parseDroppedFile(file);
+        applyAtlas(parsed, `Dropped: ${file.name} (100% browser-local)`);
+        $('#reset-sample-btn').hidden = false;
+      } catch (err) {
+        $('#sol-subtitle').textContent = `Drop error: ${err.message}`;
       }
     });
 

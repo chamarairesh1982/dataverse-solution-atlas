@@ -23,6 +23,7 @@
   --type-web_resource: #fbbf24;
   --type-ribbon_command: #fb923c;
   --type-pcf_control: #facc15;
+  --type-business_rule: #fb7185;
   --type-bpf: #22d3ee;
   --type-custom_api: #818cf8;
   --type-env_var: #2dd4bf;
@@ -56,6 +57,7 @@
   --type-web_resource: #d97706;
   --type-ribbon_command: #ea580c;
   --type-pcf_control: #ca8a04;
+  --type-business_rule: #e11d48;
   --type-bpf: #0891b2;
   --type-custom_api: #4f46e5;
   --type-env_var: #0d9488;
@@ -549,11 +551,36 @@ body {
   border-top: 1px solid var(--border);
 }
 
-/* Risks View */
-#view-risks, #view-export {
+/* Risks & Diff Views */
+#view-risks, #view-diff, #view-export {
   padding: 1.1rem 1.3rem;
   overflow-y: auto;
 }
+.diff-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(11, 17, 32, 0.82);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+}
+.drop-overlay[hidden] { display: none; }
+.drop-card {
+  padding: 2rem 2.5rem;
+  border-radius: 14px;
+  border: 2px dashed var(--accent);
+  background: var(--bg-elev);
+  text-align: center;
+}
+.drop-card strong { font-size: 1.15rem; display: block; margin-bottom: 0.4rem; }
+.drop-card p { margin: 0; color: var(--muted); }
 .risk-header {
   display: flex;
   justify-content: space-between;

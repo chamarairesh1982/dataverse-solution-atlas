@@ -98,7 +98,7 @@ export function createAtlasEngineFromData(atlas) {
   const tools = [
     {
       name: 'solution_overview',
-      description: 'Return verified solution metadata, component counts across all 12 Dataverse types, evidence breakdown (declared vs static_ref), and ALM readiness score.',
+      description: 'Return verified solution metadata, component counts across all 13 Dataverse types, evidence breakdown (declared vs static_ref), and ALM readiness score.',
       annotations: { readOnlyHint: true, idempotentHint: true },
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     },
@@ -122,6 +122,7 @@ export function createAtlasEngineFromData(atlas) {
               'custom_api',
               'ribbon_command',
               'pcf_control',
+              'business_rule',
               'web_resource',
               'env_var',
               'security_role',

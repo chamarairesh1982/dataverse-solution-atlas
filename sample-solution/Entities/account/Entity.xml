@@ -37,6 +37,12 @@
           <LogicalName>address1_country</LogicalName>
           <DisplayNames><displayname description="Country/Region" languagecode="1033" /></DisplayNames>
         </attribute>
+        <attribute PhysicalName="new_legacyflag">
+          <Type>bit</Type>
+          <Name>new_legacyflag</Name>
+          <LogicalName>new_legacyflag</LogicalName>
+          <DisplayNames><displayname description="Legacy Flag (Default Prefix)" languagecode="1033" /></DisplayNames>
+        </attribute>
       </attributes>
     </entity>
   </EntityInfo>

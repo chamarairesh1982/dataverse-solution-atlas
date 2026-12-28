@@ -1,0 +1,1092 @@
+/**
+ * Pure runtime-agnostic parser for unpacked Microsoft Dynamics 365 / Power Platform
+ * Solutions. Accepts a Map<relativePath, textContent> so it runs identically in:
+ *   - Node.js CLI (`src/parser/parse-solution.mjs`)
+ *   - Browser (drag-and-drop MySolution.zip or unpacked folder, 100% client-side)
+ *   - Cloudflare Workers
+ */
+import {
+  extractAllTags,
+  extractAttr,
+  extractFirstTag,
+  extractSelfClosingTags,
+  makeReceipt,
+  normalizeRelPath,
+  slugify,
+} from './xml-utils.mjs';
+
+const STAGE_LABELS = {
+  10: 'PreValidation',
+  20: 'PreOperation',
+  40: 'PostOperation',
+};
+
+const MODE_LABELS = {
+  0: 'Synchronous',
+  1: 'Asynchronous',
+};
+
+function getExt(relPath) {
+  const idx = relPath.lastIndexOf('.');
+  return idx >= 0 ? relPath.slice(idx).toLowerCase() : '';
+}
+
+function getBaseName(relPath, stripExt = '') {
+  const clean = normalizeRelPath(relPath);
+  const parts = clean.split('/');
+  let name = parts[parts.length - 1] || clean;
+  if (stripExt && name.toLowerCase().endsWith(stripExt.toLowerCase())) {
+    name = name.slice(0, -stripExt.length);
+  }
+  return name;
+}
+
+function getParentDirName(relPath) {
+  const parts = normalizeRelPath(relPath).split('/');
+  return parts.length >= 2 ? parts[parts.length - 2] : parts[0] || '';
+}
+
+function singularizeEntitySet(rawName, knownTables) {
+  const clean = String(rawName || '').toLowerCase().trim();
+  if (!clean) return null;
+  if (knownTables.has(clean)) return clean;
+  if (clean.endsWith('ies')) {
+    const candidate = clean.slice(0, -3) + 'y';
+    if (knownTables.has(candidate)) return candidate;
+  }
+  if (clean.endsWith('es')) {
+    const candidate = clean.slice(0, -2);
+    if (knownTables.has(candidate)) return candidate;
+  }
+  if (clean.endsWith('s')) {
+    const candidate = clean.slice(0, -1);
+    if (knownTables.has(candidate)) return candidate;
+  }
+  return clean;
+}
+
+/**
+ * @param {Map<string, string>} rawFileMap - Map of relative paths -> UTF-8 contents
+ * @param {string} fallbackName - Fallback solution name when Solution.xml is absent
+ */
+export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution') {
+  const fileContents = new Map();
+  const files = [];
+
+  for (const [rawPath, content] of rawFileMap.entries()) {
+    const relPath = normalizeRelPath(rawPath);
+    const ext = getExt(relPath);
+    files.push({ relPath, ext });
+    if (['.xml', '.xaml', '.json', '.cs', '.js', '.ts'].includes(ext)) {
+      fileContents.set(relPath, String(content));
+    }
+  }
+  files.sort((a, b) => a.relPath.localeCompare(b.relPath));
+
+  const nodes = new Map();
+  const edges = [];
+  const rawSources = [];
+  const ribbonOrphans = [];
+  const customApiIssues = [];
+  const flowLoopCandidates = [];
+  const globalDeletePrivileges = [];
+  const prefixMismatches = [];
+
+  function addNode(node) {
+    if (!nodes.has(node.id)) {
+      nodes.set(node.id, node);
+    } else {
+      const prev = nodes.get(node.id);
+      nodes.set(node.id, {
+        ...prev,
+        ...node,
+        metadata: { ...(prev.metadata || {}), ...(node.metadata || {}) },
+        receipts: [...(prev.receipts || []), ...(node.receipts || [])],
+      });
+    }
+  }
+
+  function addEdge(from, to, relation, receipt, label = null) {
+    edges.push({
+      id: `${from}--${relation}-->${to}@${receipt.file}:${receipt.line}`,
+      from,
+      to,
+      relation,
+      label: label || relation.replace(/_/g, ' '),
+      evidenceType: receipt.evidenceType,
+      receipt,
+    });
+  }
+
+  // 1. Parse Solution.xml
+  const solutionMeta = {
+    uniqueName: fallbackName,
+    displayName: fallbackName,
+    description: '',
+    version: '0.0.0.0',
+    managed: false,
+    publisher: '',
+    customizationPrefix: '',
+    sourceFile: null,
+  };
+
+  const solutionFile = files.find((f) => /(^|\/)solution\.xml$/i.test(f.relPath));
+  if (solutionFile) {
+    const xml = fileContents.get(solutionFile.relPath);
+    const manifestBlock = extractFirstTag(xml, 'SolutionManifest');
+    const scope = manifestBlock ? manifestBlock.text : xml;
+    const uName = extractFirstTag(scope, 'UniqueName');
+    const ver = extractFirstTag(scope, 'Version');
+    const managed = extractFirstTag(scope, 'Managed');
+    const locName = extractSelfClosingTags(scope, 'LocalizedName')[0];
+    const descTag = extractSelfClosingTags(scope, 'Description')[0];
+    const pubBlock = extractFirstTag(scope, 'Publisher');
+
+    if (uName) solutionMeta.uniqueName = uName.text;
+    if (locName) solutionMeta.displayName = extractAttr(locName.attrs, 'description') || solutionMeta.uniqueName;
+    if (descTag) solutionMeta.description = extractAttr(descTag.attrs, 'description') || '';
+    if (ver) solutionMeta.version = ver.text;
+    if (managed) solutionMeta.managed = managed.text === '1' || managed.text.toLowerCase() === 'true';
+    if (pubBlock) {
+      const pubName = extractFirstTag(pubBlock.text, 'UniqueName');
+      const prefix = extractFirstTag(pubBlock.text, 'CustomizationPrefix');
+      if (pubName) solutionMeta.publisher = pubName.text;
+      if (prefix) solutionMeta.customizationPrefix = prefix.text.toLowerCase();
+    }
+    solutionMeta.sourceFile = solutionFile.relPath;
+  }
+
+  const expectedPrefix = solutionMeta.customizationPrefix ? `${solutionMeta.customizationPrefix}_` : '';
+  const SYSTEM_PREFIXES = new Set(['address1', 'address2', 'address3', 'msdyn', 'mspp', 'adx', 'msfp']);
+
+  function checkPrefix(logicalName, componentId, receipt, kindLabel) {
+    if (!expectedPrefix || !logicalName.includes('_')) return;
+    const prefix = logicalName.split('_')[0].toLowerCase();
+    if (SYSTEM_PREFIXES.has(prefix)) return;
+    if (!logicalName.toLowerCase().startsWith(expectedPrefix)) {
+      prefixMismatches.push({
+        componentId,
+        logicalName,
+        foundPrefix: `${prefix}_`,
+        expectedPrefix,
+        kindLabel,
+        receipt,
+      });
+    }
+  }
+
+  // 2. Parse Tables & Fields (Entities/*/Entity.xml or customizations.xml)
+  const knownTables = new Set();
+  const knownFieldsByTable = new Map();
+  const allKnownFields = new Map();
+
+  function registerField(tableName, fieldName) {
+    if (!knownFieldsByTable.has(tableName)) knownFieldsByTable.set(tableName, new Set());
+    knownFieldsByTable.get(tableName).add(fieldName);
+    if (!allKnownFields.has(fieldName)) allKnownFields.set(fieldName, new Set());
+    allKnownFields.get(fieldName).add(tableName);
+  }
+
+  const entityFiles = files.filter(
+    (f) => /(^|\/)entity\.xml$/i.test(f.relPath) || /(^|\/)customizations\.xml$/i.test(f.relPath)
+  );
+
+  const pendingFormLibraries = [];
+  const pendingLookups = [];
+  const pendingPcfBindings = [];
+
+  for (const ef of entityFiles) {
+    const xml = fileContents.get(ef.relPath);
+    rawSources.push({ relPath: ef.relPath, kind: 'entity_xml', content: xml });
+
+    const entityBlocks = extractAllTags(xml, 'Entity', { caseSensitive: true });
+    const blocksToInspect = entityBlocks.length ? entityBlocks : [{ text: xml, index: 0 }];
+
+    for (const block of blocksToInspect) {
+      const nameTag = extractFirstTag(block.text, 'Name');
+      const innerEntityTag = extractFirstTag(block.text, 'entity');
+      const logicalName = (
+        (nameTag && nameTag.text) ||
+        (innerEntityTag && extractAttr(innerEntityTag.attrs, 'Name')) ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+
+      if (!logicalName) continue;
+
+      const displayName = (nameTag && extractAttr(nameTag.attrs, 'LocalizedName')) || logicalName;
+      const tableOffset = block.index + (nameTag ? nameTag.index : 0);
+      const tableReceipt = makeReceipt(ef.relPath, xml, tableOffset, 'declared');
+      const tableId = `table:${logicalName}`;
+      knownTables.add(logicalName);
+
+      addNode({
+        id: tableId,
+        urn: `dataverse:table/${slugify(logicalName)}`,
+        type: 'table',
+        name: logicalName,
+        displayName,
+        layer: 'schema',
+        metadata: {
+          logicalName,
+          isCustom: logicalName.includes('_'),
+        },
+        receipts: [tableReceipt],
+      });
+      checkPrefix(logicalName, tableId, tableReceipt, 'custom table');
+
+      const attrBlocks = extractAllTags(block.text, 'attribute');
+      for (const ab of attrBlocks) {
+        const logTag = extractFirstTag(ab.text, 'LogicalName') || extractFirstTag(ab.text, 'Name');
+        const physName = extractAttr(ab.attrs, 'PhysicalName');
+        const fieldName = ((logTag && logTag.text) || physName || '').trim().toLowerCase();
+        if (!fieldName) continue;
+
+        const typeTag = extractFirstTag(ab.text, 'Type');
+        const dispSelf = extractSelfClosingTags(ab.text, 'displayname')[0];
+        const fieldDisplay = (dispSelf && extractAttr(dispSelf.attrs, 'description')) || fieldName;
+        const fieldType = (typeTag && typeTag.text.toLowerCase()) || 'unknown';
+        const refEntityTag = extractFirstTag(ab.text, 'ReferencedEntityName');
+
+        const fieldOffset = block.index + ab.index;
+        const fieldReceipt = makeReceipt(ef.relPath, xml, fieldOffset, 'declared');
+        const fieldId = `field:${logicalName}.${fieldName}`;
+        registerField(logicalName, fieldName);
+
+        addNode({
+          id: fieldId,
+          urn: `dataverse:field/${slugify(logicalName)}.${slugify(fieldName)}`,
+          type: 'field',
+          name: `${logicalName}.${fieldName}`,
+          displayName: `${fieldDisplay} (${logicalName}.${fieldName})`,
+          layer: 'schema',
+          metadata: {
+            table: logicalName,
+            logicalName: fieldName,
+            dataType: fieldType,
+            isCustom: fieldName.includes('_'),
+            referencedTable: refEntityTag ? refEntityTag.text.toLowerCase() : null,
+          },
+          receipts: [fieldReceipt],
+        });
+        checkPrefix(fieldName, fieldId, fieldReceipt, 'custom column');
+
+        addEdge(tableId, fieldId, 'contains_field', fieldReceipt, 'contains field');
+
+        if (refEntityTag && refEntityTag.text) {
+          pendingLookups.push({
+            fromFieldId: fieldId,
+            fromTableId: tableId,
+            targetTable: refEntityTag.text.trim().toLowerCase(),
+            receipt: makeReceipt(ef.relPath, xml, block.index + ab.index + refEntityTag.index, 'declared'),
+          });
+        }
+      }
+
+      const libraryTags = extractSelfClosingTags(block.text, 'Library');
+      for (const lib of libraryTags) {
+        const libName = extractAttr(lib.attrs, 'name');
+        if (!libName) continue;
+        pendingFormLibraries.push({
+          tableId,
+          tableName: logicalName,
+          libName: libName.trim(),
+          receipt: makeReceipt(ef.relPath, xml, block.index + lib.index, 'declared'),
+        });
+      }
+
+      const ctrlDescs = extractAllTags(block.text, 'controlDescription');
+      for (const cd of ctrlDescs) {
+        const dataFieldTag = extractFirstTag(cd.text, 'datafieldname');
+        const fieldName = dataFieldTag ? dataFieldTag.text.trim().toLowerCase() : null;
+        const customCtrlBlocks = extractAllTags(cd.text, 'customControl');
+        for (const cc of customCtrlBlocks) {
+          const ctrlName = extractAttr(cc.attrs, 'name');
+          if (!ctrlName) continue;
+          pendingPcfBindings.push({
+            tableId,
+            tableName: logicalName,
+            fieldName,
+            controlName: ctrlName.trim(),
+            receipt: makeReceipt(ef.relPath, xml, block.index + cd.index + cc.index, 'declared'),
+          });
+        }
+      }
+    }
+  }
+
+  for (const lk of pendingLookups) {
+    const targetId = `table:${lk.targetTable}`;
+    if (!nodes.has(targetId)) {
+      addNode({
+        id: targetId,
+        urn: `dataverse:table/${slugify(lk.targetTable)}`,
+        type: 'table',
+        name: lk.targetTable,
+        displayName: lk.targetTable,
+        layer: 'schema',
+        metadata: { logicalName: lk.targetTable, externalRef: true },
+        receipts: [lk.receipt],
+      });
+      knownTables.add(lk.targetTable);
+    }
+    addEdge(lk.fromFieldId, targetId, 'lookup_to', lk.receipt, 'lookup target');
+  }
+
+  // 3. Parse Environment Variables
+  const envVarFiles = files.filter((f) => /environmentvariabledefinition\.xml$/i.test(f.relPath));
+  for (const evf of envVarFiles) {
+    const xml = fileContents.get(evf.relPath);
+    rawSources.push({ relPath: evf.relPath, kind: 'env_var', content: xml });
+    const rootOpen = /<environmentvariabledefinition\b([^>]*)>/i.exec(xml);
+    const schemaName = (rootOpen && extractAttr(rootOpen[1], 'schemaname')) || getParentDirName(evf.relPath);
+    const dispTag = extractFirstTag(xml, 'displayname');
+    const defaultValTag = extractFirstTag(xml, 'defaultvalue');
+    const displayName = (dispTag && extractAttr(dispTag.attrs, 'default')) || schemaName;
+    const receipt = makeReceipt(evf.relPath, xml, rootOpen ? rootOpen.index : 0, 'declared');
+    const evId = `env_var:${schemaName}`;
+
+    addNode({
+      id: evId,
+      urn: `dataverse:env_var/${slugify(schemaName)}`,
+      type: 'env_var',
+      name: schemaName,
+      displayName,
+      layer: 'config',
+      metadata: {
+        schemaName,
+        hasDefaultValue: Boolean(defaultValTag && defaultValTag.text),
+      },
+      receipts: [receipt],
+    });
+    checkPrefix(schemaName, evId, receipt, 'environment variable');
+  }
+
+  // 4. Parse Security Roles
+  const roleFiles = files.filter((f) => /(^|\/)roles\/.*\.xml$/i.test(f.relPath));
+  for (const rf of roleFiles) {
+    const xml = fileContents.get(rf.relPath);
+    rawSources.push({ relPath: rf.relPath, kind: 'security_role', content: xml });
+    const roleOpen = /<Role\b([^>]*)>/i.exec(xml);
+    if (!roleOpen) continue;
+    const roleName = extractAttr(roleOpen[1], 'name') || getBaseName(rf.relPath, '.xml');
+    const roleId = `role:${slugify(roleName)}`;
+    const roleReceipt = makeReceipt(rf.relPath, xml, roleOpen.index, 'declared');
+    const privileges = [];
+
+    const privTags = extractSelfClosingTags(xml, 'RolePrivilege');
+    for (const pt of privTags) {
+      const pName = extractAttr(pt.attrs, 'name') || '';
+      const pLevel = extractAttr(pt.attrs, 'level') || 'Unknown';
+      const m = /^prv(Create|Read|Write|Delete|Append|AppendTo|Assign|Share)(.+)$/i.exec(pName);
+      if (m) {
+        const verb = m[1];
+        const ent = m[2].toLowerCase();
+        const privReceipt = makeReceipt(rf.relPath, xml, pt.index, 'declared');
+        privileges.push({ name: pName, verb, table: ent, level: pLevel });
+        if (knownTables.has(ent)) {
+          addEdge(roleId, `table:${ent}`, 'grants_privilege', privReceipt, `${verb} (${pLevel})`);
+        }
+        if (verb.toLowerCase() === 'delete' && pLevel.toLowerCase() === 'global') {
+          globalDeletePrivileges.push({
+            roleId,
+            roleName,
+            table: ent,
+            privilegeName: pName,
+            receipt: privReceipt,
+          });
+        }
+      }
+    }
+
+    addNode({
+      id: roleId,
+      urn: `dataverse:role/${slugify(roleName)}`,
+      type: 'security_role',
+      name: roleName,
+      displayName: roleName,
+      layer: 'security',
+      metadata: { privilegeCount: privileges.length, privileges },
+      receipts: [roleReceipt],
+    });
+  }
+
+  // 5. Parse Plugin Steps
+  const stepFiles = files.filter((f) => /sdkmessageprocessingsteps\/.*\.xml$/i.test(f.relPath));
+  const pluginStepMeta = [];
+
+  for (const sf of stepFiles) {
+    const xml = fileContents.get(sf.relPath);
+    rawSources.push({ relPath: sf.relPath, kind: 'plugin_step', content: xml });
+    const rootOpen = /<SdkMessageProcessingStep\b([^>]*)>/i.exec(xml);
+    if (!rootOpen) continue;
+
+    const stepName = extractAttr(rootOpen[1], 'Name') || getBaseName(sf.relPath, '.xml');
+    const pluginTypeTag = extractFirstTag(xml, 'PluginTypeName');
+    const entityTag = extractFirstTag(xml, 'PrimaryEntity');
+    const msgTag = extractFirstTag(xml, 'SdkMessageName');
+    const stageTag = extractFirstTag(xml, 'Stage');
+    const modeTag = extractFirstTag(xml, 'Mode');
+    const filterTag = extractFirstTag(xml, 'FilteringAttributes');
+    const descTag = extractFirstTag(xml, 'Description');
+
+    const pluginType = pluginTypeTag ? pluginTypeTag.text.trim() : stepName;
+    const primaryEntity = entityTag ? entityTag.text.trim().toLowerCase() : 'none';
+    const message = msgTag ? msgTag.text.trim() : 'Unknown';
+    const stageNum = stageTag ? Number(stageTag.text) : null;
+    const modeNum = modeTag ? Number(modeTag.text) : null;
+    const filteringAttributes =
+      filterTag && filterTag.text.trim()
+        ? filterTag.text.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+        : [];
+
+    const stepId = `plugin_step:${slugify(`${pluginType}-${message}-${primaryEntity}`)}`;
+    const stepReceipt = makeReceipt(sf.relPath, xml, rootOpen.index, 'declared');
+    const stepInfo = {
+      id: stepId,
+      stepName,
+      pluginType,
+      primaryEntity,
+      message,
+      stage: STAGE_LABELS[stageNum] || String(stageNum ?? 'Unknown'),
+      stageCode: stageNum,
+      mode: MODE_LABELS[modeNum] || String(modeNum ?? 'Unknown'),
+      modeCode: modeNum,
+      filteringAttributes,
+      description: descTag ? descTag.text : '',
+      relPath: sf.relPath,
+      xml,
+      filterLineOffset: filterTag ? filterTag.index : rootOpen.index,
+    };
+    pluginStepMeta.push(stepInfo);
+
+    addNode({
+      id: stepId,
+      urn: `dataverse:plugin_step/${slugify(`${pluginType}-${message}-${primaryEntity}`)}`,
+      type: 'plugin_step',
+      name: stepName,
+      displayName: `${pluginType.split('.').pop()} (${message} ${primaryEntity})`,
+      layer: 'server_logic',
+      metadata: {
+        pluginType,
+        primaryEntity,
+        message,
+        stage: stepInfo.stage,
+        mode: stepInfo.mode,
+        filteringAttributes,
+        description: stepInfo.description,
+      },
+      receipts: [stepReceipt],
+    });
+
+    if (primaryEntity && primaryEntity !== 'none') {
+      const targetTableId = `table:${primaryEntity}`;
+      if (nodes.has(targetTableId)) {
+        addEdge(
+          stepId,
+          targetTableId,
+          'triggers_on_table',
+          makeReceipt(sf.relPath, xml, entityTag ? entityTag.index : rootOpen.index, 'declared'),
+          `${stepInfo.stage} ${message} (${stepInfo.mode})`
+        );
+      }
+      for (const fa of filteringAttributes) {
+        const fid = `field:${primaryEntity}.${fa}`;
+        if (nodes.has(fid)) {
+          addEdge(
+            stepId,
+            fid,
+            'filters_on_field',
+            makeReceipt(sf.relPath, xml, filterTag ? filterTag.index : rootOpen.index, 'declared'),
+            'filtering attribute'
+          );
+        }
+      }
+    }
+  }
+
+  // 6. Parse C# Plugin Source Files
+  const csFiles = files.filter((f) => f.ext === '.cs');
+  for (const csf of csFiles) {
+    const code = fileContents.get(csf.relPath);
+    rawSources.push({ relPath: csf.relPath, kind: 'plugin_cs', content: code });
+
+    const nsMatch = /\bnamespace\s+([A-Za-z0-9_.]+)/.exec(code);
+    const classMatch =
+      /\bclass\s+([A-Za-z0-9_]+)\s*:\s*[^\r\n{]*IPlugin/.exec(code) || /\bclass\s+([A-Za-z0-9_]+)/.exec(code);
+    if (!classMatch) continue;
+
+    const className = classMatch[1];
+    const fullTypeName = nsMatch ? `${nsMatch[1]}.${className}` : className;
+    const codeId = `plugin_code:${slugify(fullTypeName)}`;
+    const codeReceipt = makeReceipt(csf.relPath, code, classMatch.index, 'declared');
+
+    const matchedSteps = pluginStepMeta.filter(
+      (s) => s.pluginType.toLowerCase() === fullTypeName.toLowerCase() || s.pluginType.endsWith(`.${className}`)
+    );
+    const primaryTables = new Set(matchedSteps.map((s) => s.primaryEntity).filter((e) => e && e !== 'none'));
+
+    addNode({
+      id: codeId,
+      urn: `dataverse:plugin_code/${slugify(fullTypeName)}`,
+      type: 'plugin_code',
+      name: fullTypeName,
+      displayName: `${className}.cs`,
+      layer: 'server_logic',
+      metadata: {
+        fullTypeName,
+        className,
+        file: csf.relPath,
+        isSynchronousStep: matchedSteps.some((s) => s.modeCode === 0),
+        registeredSteps: matchedSteps.map((s) => s.id),
+      },
+      receipts: [codeReceipt],
+    });
+
+    for (const ms of matchedSteps) {
+      addEdge(ms.id, codeId, 'executes_code', codeReceipt, 'executes plugin class');
+    }
+
+    const tableRefRe =
+      /\b(?:Retrieve|RetrieveMultiple|new\s+Entity|new\s+QueryExpression|new\s+EntityReference)\s*\(\s*"([a-z0-9_]+)"/gi;
+    let tm;
+    const referencedTables = new Set(primaryTables);
+    while ((tm = tableRefRe.exec(code)) !== null) {
+      const tbl = tm[1].toLowerCase();
+      if (knownTables.has(tbl)) {
+        referencedTables.add(tbl);
+        const rel = /new\s+Entity/i.test(tm[0]) ? 'writes_table' : 'reads_table';
+        addEdge(codeId, `table:${tbl}`, rel, makeReceipt(csf.relPath, code, tm.index, 'static_ref'), rel.replace('_', ' '));
+      }
+    }
+
+    const fieldCallRe = /GetAttributeValue\s*<[^>]+>\s*\(\s*"([a-z0-9_]+)"\s*\)|\[\s*"([a-z0-9_]+)"\s*\]/gi;
+    let fm;
+    while ((fm = fieldCallRe.exec(code)) !== null) {
+      const fname = (fm[1] || fm[2] || '').toLowerCase();
+      if (!fname || fname === 'target') continue;
+      const candidateTables = [...referencedTables].filter((t) => knownFieldsByTable.get(t)?.has(fname));
+      const resolvedTables =
+        candidateTables.length > 0
+          ? candidateTables
+          : allKnownFields.get(fname)?.size === 1
+            ? [...allKnownFields.get(fname)]
+            : [];
+      for (const t of resolvedTables) {
+        const isWrite = code.slice(fm.index, fm.index + fm[0].length + 4).includes('=');
+        const rel = isWrite ? 'writes_field' : 'reads_field';
+        addEdge(codeId, `field:${t}.${fname}`, rel, makeReceipt(csf.relPath, code, fm.index, 'static_ref'), rel.replace('_', ' '));
+      }
+    }
+
+    const colSetRe = /new\s+ColumnSet\s*\(([^)]+)\)/gi;
+    let cm;
+    while ((cm = colSetRe.exec(code)) !== null) {
+      const argsStr = cm[1];
+      const strRe = /"([a-z0-9_]+)"/gi;
+      let sm;
+      while ((sm = strRe.exec(argsStr)) !== null) {
+        const fname = sm[1].toLowerCase();
+        const candidateTables = [...referencedTables].filter((t) => knownFieldsByTable.get(t)?.has(fname));
+        for (const t of candidateTables) {
+          addEdge(codeId, `field:${t}.${fname}`, 'reads_field', makeReceipt(csf.relPath, code, cm.index, 'static_ref'), 'ColumnSet read');
+        }
+      }
+    }
+  }
+
+  // 7. Parse Power Automate Cloud Flows
+  const flowFiles = files.filter((f) => /workflows\/.*\.json$/i.test(f.relPath));
+  for (const ff of flowFiles) {
+    const raw = fileContents.get(ff.relPath);
+    rawSources.push({ relPath: ff.relPath, kind: 'cloud_flow', content: raw });
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+
+    const flowName = parsed.name || getBaseName(ff.relPath, '.json');
+    const displayName = parsed.properties?.displayName || flowName;
+    const flowId = `cloud_flow:${slugify(flowName)}`;
+    const flowReceipt = makeReceipt(ff.relPath, raw, 0, 'declared');
+    const triggers = parsed.properties?.definition?.triggers || {};
+    const actions = parsed.properties?.definition?.actions || {};
+
+    const triggerSummaries = [];
+    const referencedTables = new Set();
+    const triggeredUpdateTables = new Map(); // table -> { hasFilter, hasCondition, trigKey }
+    const writtenTables = [];
+
+    for (const [trigKey, trigObj] of Object.entries(triggers)) {
+      const params = trigObj?.inputs?.parameters || {};
+      const entityName = (params['subscriptionRequest/entityname'] || '').toLowerCase();
+      const filterAttr = params['subscriptionRequest/filteringattributes'];
+      const msgCode = params['subscriptionRequest/message'];
+      const filterList =
+        typeof filterAttr === 'string'
+          ? filterAttr.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+          : [];
+      const hasCondition = Array.isArray(trigObj?.conditions) && trigObj.conditions.length > 0;
+
+      triggerSummaries.push({
+        name: trigKey,
+        entity: entityName || null,
+        messageCode: msgCode ?? null,
+        filteringAttributes: filterList,
+      });
+
+      if (entityName && knownTables.has(entityName)) {
+        referencedTables.add(entityName);
+        if (msgCode === 3 || msgCode === 4 || msgCode === 5 || String(trigKey).toLowerCase().includes('modified')) {
+          triggeredUpdateTables.set(entityName, { hasFilter: filterList.length > 0, hasCondition, trigKey });
+        }
+        const idx = Math.max(0, raw.indexOf(`"${entityName}"`));
+        addEdge(flowId, `table:${entityName}`, 'triggers_on_table', makeReceipt(ff.relPath, raw, idx, 'declared'), `flow trigger (${trigKey})`);
+      }
+
+      if (filterList.length > 0 && entityName) {
+        const idx = Math.max(0, raw.indexOf('filteringattributes'));
+        for (const fa of filterList) {
+          if (knownFieldsByTable.get(entityName)?.has(fa)) {
+            addEdge(flowId, `field:${entityName}.${fa}`, 'filters_on_field', makeReceipt(ff.relPath, raw, idx, 'declared'), 'trigger filter');
+          }
+        }
+      }
+    }
+
+    for (const [actKey, actObj] of Object.entries(actions)) {
+      const params = actObj?.inputs?.parameters || {};
+      if (params.entityName) {
+        const resolved = singularizeEntitySet(params.entityName, knownTables);
+        if (resolved && knownTables.has(resolved)) {
+          referencedTables.add(resolved);
+          const idx = Math.max(0, raw.indexOf(`"${params.entityName}"`));
+          const rec = makeReceipt(ff.relPath, raw, idx, 'declared');
+          writtenTables.push({ table: resolved, actKey, receipt: rec });
+          addEdge(flowId, `table:${resolved}`, 'writes_table', rec, `action: ${actKey}`);
+        }
+      }
+    }
+
+    // Detect self-trigger infinite loop hazard
+    for (const wt of writtenTables) {
+      const trigInfo = triggeredUpdateTables.get(wt.table);
+      if (trigInfo && !trigInfo.hasFilter && !trigInfo.hasCondition) {
+        flowLoopCandidates.push({
+          flowId,
+          flowName: displayName,
+          table: wt.table,
+          triggerName: trigInfo.trigKey,
+          actionName: wt.actKey,
+          receipt: wt.receipt,
+        });
+      }
+    }
+
+    const bodyFieldRe = /body\/([a-z0-9_]+)|"item\/([a-z0-9_]+)(?:@odata\.bind)?"/gi;
+    let bfm;
+    while ((bfm = bodyFieldRe.exec(raw)) !== null) {
+      const fname = (bfm[1] || bfm[2] || '').toLowerCase();
+      if (!fname) continue;
+      const candidateTables = [...referencedTables].filter((t) => knownFieldsByTable.get(t)?.has(fname));
+      for (const t of candidateTables) {
+        const rel = bfm[2] ? 'writes_field' : 'reads_field';
+        addEdge(flowId, `field:${t}.${fname}`, rel, makeReceipt(ff.relPath, raw, bfm.index, 'static_ref'), `flow ${rel.replace('_', ' ')}`);
+      }
+    }
+
+    const envRefRe = /parameters\(\s*'([A-Za-z0-9_]+)'\s*\)/g;
+    let em;
+    while ((em = envRefRe.exec(raw)) !== null) {
+      const evId = `env_var:${em[1]}`;
+      if (nodes.has(evId)) {
+        addEdge(flowId, evId, 'uses_env_var', makeReceipt(ff.relPath, raw, em.index, 'declared'), 'uses env var');
+      }
+    }
+
+    addNode({
+      id: flowId,
+      urn: `dataverse:cloud_flow/${slugify(flowName)}`,
+      type: 'cloud_flow',
+      name: flowName,
+      displayName,
+      layer: 'automation',
+      metadata: {
+        state: parsed.properties?.state || 'Unknown',
+        file: ff.relPath,
+        triggers: triggerSummaries,
+        actionCount: Object.keys(actions).length,
+      },
+      receipts: [flowReceipt],
+    });
+  }
+
+  // 8. Parse WebResources
+  const jsFiles = files.filter((f) => /webresources\/.*\.(js|ts)$/i.test(f.relPath));
+  const webResourceByName = new Map();
+  const jsReferencedFields = new Map(); // fieldId -> Array<{ wrId, receipt }>
+
+  for (const jf of jsFiles) {
+    const code = fileContents.get(jf.relPath);
+    rawSources.push({ relPath: jf.relPath, kind: 'web_resource', content: code });
+    const fileName = getBaseName(jf.relPath);
+    const wrId = `web_resource:${slugify(fileName)}`;
+    webResourceByName.set(fileName.toLowerCase(), wrId);
+
+    const receipt = makeReceipt(jf.relPath, code, 0, 'declared');
+    addNode({
+      id: wrId,
+      urn: `dataverse:web_resource/${slugify(fileName)}`,
+      type: 'web_resource',
+      name: fileName,
+      displayName: fileName,
+      layer: 'client_ui',
+      metadata: {
+        file: jf.relPath,
+        usesDeprecatedXrmPage: /\bXrm\.Page\b/.test(code),
+      },
+      receipts: [receipt],
+    });
+
+    const boundTables = new Set(
+      pendingFormLibraries.filter((fl) => fl.libName.toLowerCase() === fileName.toLowerCase()).map((fl) => fl.tableName)
+    );
+
+    const webApiRe =
+      /Xrm\.WebApi\.(?:retrieveRecord|retrieveMultipleRecords|updateRecord|createRecord)\s*\(\s*["']([a-z0-9_]+)["']([^;\r\n]*)/gi;
+    let wm;
+    while ((wm = webApiRe.exec(code)) !== null) {
+      const tbl = wm[1].toLowerCase();
+      if (knownTables.has(tbl)) {
+        const rel = /update|create/i.test(wm[0]) ? 'writes_table' : 'reads_table';
+        addEdge(wrId, `table:${tbl}`, rel, makeReceipt(jf.relPath, code, wm.index, 'static_ref'), `Xrm.WebApi ${rel.replace('_', ' ')}`);
+
+        const selectMatch = /\$select=([a-z0-9_,]+)/i.exec(wm[2] || '');
+        if (selectMatch) {
+          for (const f of selectMatch[1].split(',').map((s) => s.trim().toLowerCase())) {
+            if (knownFieldsByTable.get(tbl)?.has(f)) {
+              addEdge(wrId, `field:${tbl}.${f}`, 'reads_field', makeReceipt(jf.relPath, code, wm.index, 'static_ref'), 'WebApi $select');
+            }
+          }
+        }
+      }
+    }
+
+    const clientFieldRe = /\.(?:getAttribute|getControl)\s*\(\s*["']([a-z0-9_]+)["']\s*\)/gi;
+    let cfm;
+    while ((cfm = clientFieldRe.exec(code)) !== null) {
+      const fname = cfm[1].toLowerCase();
+      const candidateTables = [...boundTables].filter((t) => knownFieldsByTable.get(t)?.has(fname));
+      const resolved =
+        candidateTables.length > 0
+          ? candidateTables
+          : allKnownFields.get(fname)?.size === 1
+            ? [...allKnownFields.get(fname)]
+            : [];
+      for (const t of resolved) {
+        const fieldId = `field:${t}.${fname}`;
+        const rec = makeReceipt(jf.relPath, code, cfm.index, 'static_ref');
+        addEdge(wrId, fieldId, 'reads_field', rec, 'client form script');
+        if (!jsReferencedFields.has(fieldId)) jsReferencedFields.set(fieldId, []);
+        jsReferencedFields.get(fieldId).push({ wrId, receipt: rec });
+      }
+    }
+  }
+
+  for (const fl of pendingFormLibraries) {
+    const wrId = webResourceByName.get(fl.libName.toLowerCase());
+    if (wrId) {
+      addEdge(fl.tableId, wrId, 'loads_web_resource', fl.receipt, 'form library');
+    }
+  }
+
+  // 9. Parse Business Process Flows & Business Rules (*.xaml)
+  const xamlFiles = files.filter((f) => f.ext === '.xaml');
+  const businessRuleConflicts = [];
+
+  for (const xf of xamlFiles) {
+    const xaml = fileContents.get(xf.relPath);
+    const isBusinessRule = /<[\w:]*BusinessRule\b/i.test(xaml) || /businessrule/i.test(xf.relPath);
+
+    if (isBusinessRule) {
+      rawSources.push({ relPath: xf.relPath, kind: 'business_rule', content: xaml });
+      const brOpen = /<[\w:]*BusinessRule\b([^>]*)>/i.exec(xaml);
+      const brUnique = (brOpen && extractAttr(brOpen[1], 'UniqueName')) || getBaseName(xf.relPath, '.xaml');
+      const brName = (brOpen && extractAttr(brOpen[1], 'Name')) || brUnique;
+      const primaryEnt = (brOpen && extractAttr(brOpen[1], 'PrimaryEntity'))?.toLowerCase() || '';
+      const brScope = (brOpen && extractAttr(brOpen[1], 'Scope')) || 'Entity';
+      const brId = `business_rule:${slugify(brUnique)}`;
+      const brReceipt = makeReceipt(xf.relPath, xaml, brOpen ? brOpen.index : 0, 'declared');
+
+      addNode({
+        id: brId,
+        urn: `dataverse:business_rule/${slugify(brUnique)}`,
+        type: 'business_rule',
+        name: brUnique,
+        displayName: brName,
+        layer: 'client_ui',
+        metadata: { primaryEntity: primaryEnt || null, scope: brScope, file: xf.relPath },
+        receipts: [brReceipt],
+      });
+
+      if (primaryEnt && knownTables.has(primaryEnt)) {
+        addEdge(brId, `table:${primaryEnt}`, 'governs_table', brReceipt, `Business Rule (${brScope})`);
+      }
+
+      const actionTags = [
+        ...extractSelfClosingTags(xaml, '[\\w:]*SetAttributeValue'),
+        ...extractSelfClosingTags(xaml, '[\\w:]*SetFieldRequiredLevel'),
+        ...extractSelfClosingTags(xaml, '[\\w:]*SetVisibility'),
+        ...extractSelfClosingTags(xaml, '[\\w:]*ConditionField'),
+      ];
+
+      for (const at of actionTags) {
+        const fn = (extractAttr(at.attrs, 'AttributeName') || extractAttr(at.attrs, 'FieldName') || '').toLowerCase();
+        if (!fn || !primaryEnt || !knownFieldsByTable.get(primaryEnt)?.has(fn)) continue;
+        const fieldId = `field:${primaryEnt}.${fn}`;
+        const rec = makeReceipt(xf.relPath, xaml, at.index, 'declared');
+        const isAction = !/ConditionField/i.test(at.raw);
+        addEdge(brId, fieldId, isAction ? 'mutates_field' : 'reads_field', rec, isAction ? 'Business Rule action' : 'Business Rule condition');
+
+        if (isAction && jsReferencedFields.has(fieldId)) {
+          businessRuleConflicts.push({
+            componentId: brId,
+            ruleName: brName,
+            fieldId,
+            webResources: [...new Set(jsReferencedFields.get(fieldId).map((x) => x.wrId))],
+            receipt: rec,
+          });
+        }
+      }
+      continue;
+    }
+
+    rawSources.push({ relPath: xf.relPath, kind: 'bpf_xaml', content: xaml });
+    const procOpen = /<[\w:]*ProcessDefinition\b([^>]*)>/i.exec(xaml);
+    const bpfUnique = (procOpen && extractAttr(procOpen[1], 'UniqueName')) || getBaseName(xf.relPath, '.xaml');
+    const bpfName = (procOpen && extractAttr(procOpen[1], 'Name')) || bpfUnique;
+    const primaryEnt = (procOpen && extractAttr(procOpen[1], 'PrimaryEntity'))?.toLowerCase() || null;
+    const bpfId = `bpf:${slugify(bpfUnique)}`;
+    const bpfReceipt = makeReceipt(xf.relPath, xaml, procOpen ? procOpen.index : 0, 'declared');
+
+    const stages = [];
+    const stageBlocks = extractAllTags(xaml, '[\\w:]*StageStep');
+    for (const sb of stageBlocks) {
+      const stageName = extractAttr(sb.attrs, 'Name') || 'Stage';
+      const stageEntity = (extractAttr(sb.attrs, 'EntityName') || primaryEnt || '').toLowerCase();
+      const stageFields = [];
+
+      if (stageEntity && knownTables.has(stageEntity)) {
+        addEdge(bpfId, `table:${stageEntity}`, 'stages_on_table', makeReceipt(xf.relPath, xaml, sb.index, 'declared'), `BPF stage: ${stageName}`);
+      }
+
+      const ctrlTags = extractSelfClosingTags(sb.text, '[\\w:]*Control');
+      for (const ct of ctrlTags) {
+        const df = (extractAttr(ct.attrs, 'DataFieldName') || '').toLowerCase();
+        if (!df) continue;
+        stageFields.push(df);
+        if (stageEntity && knownFieldsByTable.get(stageEntity)?.has(df)) {
+          addEdge(bpfId, `field:${stageEntity}.${df}`, 'requires_stage_field', makeReceipt(xf.relPath, xaml, sb.index + ct.index, 'declared'), `BPF step (${stageName})`);
+        }
+      }
+      stages.push({ name: stageName, entity: stageEntity, fields: stageFields });
+    }
+
+    addNode({
+      id: bpfId,
+      urn: `dataverse:bpf/${slugify(bpfUnique)}`,
+      type: 'bpf',
+      name: bpfUnique,
+      displayName: bpfName,
+      layer: 'automation',
+      metadata: {
+        primaryEntity: primaryEnt,
+        stageCount: stages.length,
+        stages,
+        file: xf.relPath,
+      },
+      receipts: [bpfReceipt],
+    });
+  }
+
+  // 10. Parse Custom APIs
+  const customApiFiles = files.filter((f) => /customapi\.xml$/i.test(f.relPath));
+  const pluginCodeByType = new Map(
+    [...nodes.values()]
+      .filter((n) => n.type === 'plugin_code')
+      .map((n) => [n.metadata.fullTypeName.toLowerCase(), n.id])
+  );
+
+  for (const caf of customApiFiles) {
+    const xml = fileContents.get(caf.relPath);
+    rawSources.push({ relPath: caf.relPath, kind: 'custom_api', content: xml });
+    const rootOpen = /<customapi\b([^>]*)>/i.exec(xml);
+    if (!rootOpen) continue;
+
+    const uniqueName = extractAttr(rootOpen[1], 'uniquename') || getParentDirName(caf.relPath);
+    const dispTag = extractFirstTag(xml, 'displayname');
+    const displayName = (dispTag && extractAttr(dispTag.attrs, 'default')) || uniqueName;
+    const boundEntTag = extractFirstTag(xml, 'boundentitylogicalname');
+    const boundEntity = boundEntTag ? boundEntTag.text.trim().toLowerCase() : '';
+    const pluginTypeTag = extractFirstTag(xml, 'plugintypename');
+    const pluginTypeName = pluginTypeTag ? pluginTypeTag.text.trim() : '';
+    const reqParams = extractAllTags(xml, 'customapirequestparameter').map((p) => extractAttr(p.attrs, 'uniquename')).filter(Boolean);
+    const respProps = extractAllTags(xml, 'customapiresponseproperty').map((p) => extractAttr(p.attrs, 'uniquename')).filter(Boolean);
+
+    const apiId = `custom_api:${slugify(uniqueName)}`;
+    const apiReceipt = makeReceipt(caf.relPath, xml, rootOpen.index, 'declared');
+
+    addNode({
+      id: apiId,
+      urn: `dataverse:custom_api/${slugify(uniqueName)}`,
+      type: 'custom_api',
+      name: uniqueName,
+      displayName,
+      layer: 'server_logic',
+      metadata: {
+        boundEntity: boundEntity || 'global',
+        pluginTypeName: pluginTypeName || null,
+        requestParameters: reqParams,
+        responseProperties: respProps,
+        file: caf.relPath,
+      },
+      receipts: [apiReceipt],
+    });
+
+    if (boundEntity && knownTables.has(boundEntity)) {
+      addEdge(apiId, `table:${boundEntity}`, 'bound_to_table', makeReceipt(caf.relPath, xml, boundEntTag.index, 'declared'), 'bound Custom API');
+    }
+
+    const matchedCodeId = pluginTypeName ? pluginCodeByType.get(pluginTypeName.toLowerCase()) : null;
+    if (matchedCodeId) {
+      addEdge(apiId, matchedCodeId, 'executes_code', makeReceipt(caf.relPath, xml, pluginTypeTag.index, 'declared'), 'Custom API handler');
+    } else {
+      customApiIssues.push({
+        apiId,
+        uniqueName,
+        pluginTypeName,
+        receipt: makeReceipt(caf.relPath, xml, pluginTypeTag ? pluginTypeTag.index : rootOpen.index, 'declared'),
+      });
+    }
+  }
+
+  // 11. Parse RibbonDiffXml
+  const ribbonFiles = files.filter((f) => /ribbondiff\.xml$/i.test(f.relPath));
+  for (const rf of ribbonFiles) {
+    const xml = fileContents.get(rf.relPath);
+    rawSources.push({ relPath: rf.relPath, kind: 'ribbon_diff', content: xml });
+    const entityMatch = /(?:^|\/)entities\/([^/]+)\/ribbondiff\.xml$/i.exec(rf.relPath);
+    const parentTable = entityMatch ? entityMatch[1].toLowerCase() : null;
+
+    const cmdDefs = extractAllTags(xml, 'CommandDefinition');
+    for (const cd of cmdDefs) {
+      const cmdIdAttr = extractAttr(cd.attrs, 'Id');
+      if (!cmdIdAttr) continue;
+      const ribId = `ribbon_command:${slugify(cmdIdAttr)}`;
+      const ribReceipt = makeReceipt(rf.relPath, xml, cd.index, 'declared');
+      const shortName = cmdIdAttr.split('.').slice(-2).join('.');
+      const jsFns = extractSelfClosingTags(cd.text, 'JavaScriptFunction');
+      const linkedFns = [];
+
+      for (const jf of jsFns) {
+        const fnName = extractAttr(jf.attrs, 'FunctionName') || '';
+        const libRaw = extractAttr(jf.attrs, 'Library') || '';
+        const libName = libRaw.replace(/^\$webresource:/i, '').trim();
+        linkedFns.push({ functionName: fnName, library: libName });
+
+        const wrId = webResourceByName.get(libName.toLowerCase());
+        const jsReceipt = makeReceipt(rf.relPath, xml, cd.index + jf.index, 'declared');
+        if (wrId) {
+          addEdge(ribId, wrId, 'invokes_web_resource', jsReceipt, fnName ? `JS: ${fnName}` : 'ribbon JS');
+        } else if (libName) {
+          ribbonOrphans.push({
+            componentId: ribId,
+            commandId: cmdIdAttr,
+            missingLibrary: libName,
+            receipt: jsReceipt,
+          });
+        }
+      }
+
+      addNode({
+        id: ribId,
+        urn: `dataverse:ribbon_command/${slugify(cmdIdAttr)}`,
+        type: 'ribbon_command',
+        name: cmdIdAttr,
+        displayName: `Ribbon: ${shortName}`,
+        layer: 'client_ui',
+        metadata: { commandId: cmdIdAttr, entity: parentTable, functions: linkedFns, file: rf.relPath },
+        receipts: [ribReceipt],
+      });
+
+      if (parentTable && knownTables.has(parentTable)) {
+        addEdge(`table:${parentTable}`, ribId, 'defines_ribbon_command', ribReceipt, 'ribbon command');
+      }
+    }
+  }
+
+  // 12. Parse PCF Controls
+  const pcfFiles = files.filter((f) => /controlmanifest\.xml$/i.test(f.relPath));
+  const pcfByFullName = new Map();
+
+  for (const pf of pcfFiles) {
+    const xml = fileContents.get(pf.relPath);
+    rawSources.push({ relPath: pf.relPath, kind: 'pcf_manifest', content: xml });
+    const ctrlOpen = /<control\b([^>]*)>/i.exec(xml);
+    if (!ctrlOpen) continue;
+
+    const ns = extractAttr(ctrlOpen[1], 'namespace') || '';
+    const ctor = extractAttr(ctrlOpen[1], 'constructor') || getParentDirName(pf.relPath);
+    const version = extractAttr(ctrlOpen[1], 'version') || '0.0.0';
+    const displayName = extractAttr(ctrlOpen[1], 'display-name-key') || ctor;
+    const fullName = ns ? `${ns}.${ctor}` : ctor;
+    const pcfId = `pcf_control:${slugify(fullName)}`;
+    const pcfReceipt = makeReceipt(pf.relPath, xml, ctrlOpen.index, 'declared');
+    pcfByFullName.set(fullName.toLowerCase(), pcfId);
+
+    const props = extractSelfClosingTags(xml, 'property').map((p) => ({
+      name: extractAttr(p.attrs, 'name'),
+      type: extractAttr(p.attrs, 'of-type'),
+      usage: extractAttr(p.attrs, 'usage'),
+    }));
+
+    addNode({
+      id: pcfId,
+      urn: `dataverse:pcf_control/${slugify(fullName)}`,
+      type: 'pcf_control',
+      name: fullName,
+      displayName: `${displayName} (PCF)`,
+      layer: 'client_ui',
+      metadata: { fullName, version, properties: props, file: pf.relPath },
+      receipts: [pcfReceipt],
+    });
+  }
+
+  for (const pb of pendingPcfBindings) {
+    const pcfId = pcfByFullName.get(pb.controlName.toLowerCase());
+    if (!pcfId) continue;
+    addEdge(pb.tableId, pcfId, 'uses_pcf_control', pb.receipt, 'form PCF binding');
+    if (pb.fieldName && knownFieldsByTable.get(pb.tableName)?.has(pb.fieldName)) {
+      addEdge(pcfId, `field:${pb.tableName}.${pb.fieldName}`, 'renders_field', pb.receipt, 'PCF bound column');
+    }
+  }
+
+  return {
+    solutionMeta,
+    nodes,
+    edges,
+    pluginStepMeta,
+    ribbonOrphans,
+    customApiIssues,
+    flowLoopCandidates,
+    globalDeletePrivileges,
+    prefixMismatches,
+    businessRuleConflicts,
+    rawSources,
+    fileCount: files.length,
+  };
+}

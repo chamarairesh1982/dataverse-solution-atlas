@@ -1,22 +1,23 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "solutionUniqueName": "ContosoSalesGovernance",
   "solutionVersion": "1.4.2.0",
   "atlas": {
     "file": "atlas.json",
-    "bytes": 105847,
-    "sha256": "58c0cf1cf138300be3b104f6288b840f8228a4a122a4321a808c82de517f81d6"
+    "bytes": 119398,
+    "sha256": "63cf67b98aa2faa0924960483833c7ef9c48139c68e88dcced748440fcbb2873"
   },
   "stats": {
-    "sourceFilesScanned": 22,
-    "nodeCount": 37,
-    "edgeCount": 93,
+    "sourceFilesScanned": 23,
+    "nodeCount": 39,
+    "edgeCount": 103,
     "typeCounts": {
       "bpf": 1,
+      "business_rule": 1,
       "cloud_flow": 2,
       "custom_api": 2,
       "env_var": 1,
-      "field": 15,
+      "field": 16,
       "pcf_control": 1,
       "plugin_code": 4,
       "plugin_step": 3,
@@ -26,14 +27,14 @@
       "web_resource": 2
     },
     "evidenceCounts": {
-      "declared": 59,
-      "static_ref": 34
+      "declared": 66,
+      "static_ref": 37
     },
     "riskSummary": {
-      "total": 13,
-      "critical": 4,
-      "high": 7,
-      "medium": 2,
+      "total": 19,
+      "critical": 5,
+      "high": 8,
+      "medium": 6,
       "almReadinessScore": 0,
       "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",
       "grade": "Blocked for Prod ALM"

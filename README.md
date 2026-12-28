@@ -5,27 +5,32 @@
 - **Live Explorer (Firebase Hosting):** https://dataverse-solution-atlas.web.app/
 - **Public Remote HTTP MCP (Cloudflare Workers):** `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp` ([Health Check](https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/healthz))
 - **Repository:** https://github.com/chamarairesh1982/dataverse-solution-atlas
-- **Browser-Local Privacy:** Open the hosted explorer to inspect the built-in `ContosoSalesGovernance` sample or click **⬆ Load atlas.json** to explore your own locally generated `atlas.json` 100% client-side (zero files uploaded to any server).
+- **Browser-Local Privacy (v0.3):** Open the hosted explorer to inspect the built-in `ContosoSalesGovernance` sample, or **drag and drop any exported `MySolution.zip`**, pick an unpacked solution folder (`📁 Folder`), or load `atlas.json` **100% client-side in your browser** (native `DecompressionStream` — zero server upload).
 
-Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse solution (`pac solution unpack` / SolutionPackager layout) into a deterministic, SHA-256-verified dependency graph where **every edge and every risk finding carries an exact `file:line` receipt**, visibly separating **declared metadata** (`Entity.xml`, `SdkMessageProcessingSteps/*.xml`, `Workflows/*.json`, `Roles/*.xml`, Environment Variables) from **static code references** (C# `IPlugin` source and JavaScript WebResources).
+Zero external runtime dependencies (Node.js 22+). Parses any unpacked Dataverse solution (`pac solution unpack` / SolutionPackager layout) or exported Solution `.zip` into a deterministic, SHA-256-verified dependency graph where **every edge and every risk finding carries an exact `file:line` receipt**, visibly separating **declared metadata** from **static code references**.
 
 ---
 
-## What It Detects & Maps (v0.2)
+## What It Detects & Maps (v0.3)
 
-- **12 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps (Stage/Mode/FilteringAttributes), Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, and Security Roles.
-- **Blast-Radius Impact Analysis & Solution Diffing:** Click any table, column, plugin, flow, BPF, Custom API, or PCF control to isolate upstream & downstream dependencies (1–3 hops) with exact code excerpts, or run `node src/cli.mjs diff --base v1.json --target v2.json --fail-on-new-risk` in CI PR gates.
-- **10 Citation-Pinned Dynamics 365 ALM & Anti-Pattern Rules:**
+- **13 Component Types & 5 Architectural Swimlanes:** Dataverse Tables, Columns/Fields (with Lookup edges), Plugin Steps, Custom APIs, C# Plugin Classes, Power Automate Cloud Flows, Business Process Flows (BPFs), Business Rules, RibbonDiffXml Commands, PCF Controls, WebResource JS, Environment Variables, and Security Roles.
+- **Browser ZIP Drop, Visual Diff Tab & PR Commenter:** Drag-and-drop `MySolution.zip` in the browser, compare two snapshots visually in the **Diff** tab, or run `node scripts/pr-comment.mjs --base v1.json --target v2.json` to post an ALM & Blast-Radius Markdown summary on Pull Requests.
+- **15 Citation-Pinned Dynamics 365 ALM & Anti-Pattern Rules:**
   1. `UNFILTERED_UPDATE_PLUGIN` *(Critical)* — `Update` plugin step with empty/missing `FilteringAttributes`
   2. `SYNC_HTTP_IN_PLUGIN` *(Critical)* — `HttpClient` / `WebClient` inside a synchronous plugin
   3. `HARDCODED_ENVIRONMENT_URL` *(Critical)* — Hardcoded `.crm*.dynamics.com` URL in C#, JS, or Power Automate Flow
-  4. `COLUMNSET_ALL_COLUMNS` *(High)* — `new ColumnSet(true)` in C# plugin
-  5. `HARDCODED_VALIDATION` *(High)* — Raw OptionSet magic integers (`10000000x`) hardcoded in plugin validation logic
-  6. `HARDCODED_GUID` *(High)* — Raw record GUID literals embedded in C# or Form JS
-  7. `UNFILTERED_DATAVERSE_FLOW_TRIGGER` *(High)* — Power Automate Dataverse trigger missing `filteringattributes`
-  8. `RIBBON_ORPHAN_WEBRESOURCE` *(High)* — `RibbonDiffXml` command invoking a `$webresource:` JS file missing from the solution
-  9. `DEPRECATED_XRM_PAGE` *(Medium)* — Legacy `Xrm.Page` client API in WebResource JS (ignoring comments)
-  10. `CUSTOM_API_MISSING_PLUGIN_TYPE` *(Medium)* — Custom API declared without a mapped `IPlugin` implementation in the solution
+  4. `FLOW_INFINITE_LOOP_RISK` *(Critical)* — Power Automate Cloud Flow triggers on `Update` of a table and writes back to the same table without filtering attributes or trigger conditions
+  5. `COLUMNSET_ALL_COLUMNS` *(High)* — `new ColumnSet(true)` in C# plugin
+  6. `RETRIEVEMULTIPLE_NO_TOPCOUNT` *(High)* — `QueryExpression` without `TopCount` or `PageInfo`
+  7. `HARDCODED_VALIDATION` *(High)* — Raw OptionSet magic integers (`10000000x`) hardcoded in plugin validation logic
+  8. `HARDCODED_GUID` *(High)* — Raw record GUID literals embedded in C# or Form JS
+  9. `UNFILTERED_DATAVERSE_FLOW_TRIGGER` *(High)* — Power Automate Dataverse trigger missing `filteringattributes`
+  10. `RIBBON_ORPHAN_WEBRESOURCE` *(High)* — `RibbonDiffXml` command invoking a `$webresource:` JS file missing from the solution
+  11. `DEPRECATED_XRM_PAGE` *(Medium)* — Legacy `Xrm.Page` client API in WebResource JS (ignoring comments)
+  12. `CUSTOM_API_MISSING_PLUGIN_TYPE` *(Medium)* — Custom API declared without a mapped `IPlugin` implementation in the solution
+  13. `SECURITY_ROLE_GLOBAL_DELETE` *(Medium)* — Security Role grants Organization-wide (`Global`) Delete privilege
+  14. `MISSING_PUBLISHER_PREFIX` *(Medium)* — Custom table, column, or Environment Variable doesn't match the Solution publisher prefix (e.g., leftover `new_`)
+  15. `BUSINESS_RULE_JS_CONFLICT` *(Medium)* — Business Rule and client JS WebResource both target the same column
 - **Zero-Dependency Read-Only MCP (8 Tools):** Local stdio (`src/mcp-server.mjs`), local Streamable HTTP (`src/mcp-http.mjs`), Cloudflare Worker remote HTTP (`worker/mcp-worker.mjs`), and reusable [`SKILL.md`](skills/dataverse-solution-atlas/SKILL.md).
 
 ---

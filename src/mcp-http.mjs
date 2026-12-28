@@ -110,6 +110,17 @@ export function createHttpServer({
         return;
       }
 
+      if (url.pathname.startsWith('/lib/')) {
+        const modName = url.pathname.slice('/lib/'.length);
+        const parserDir = path.resolve(__dirname, 'parser');
+        const targetMod = path.resolve(parserDir, modName);
+        if (targetMod.startsWith(parserDir) && fs.existsSync(targetMod) && fs.statSync(targetMod).isFile()) {
+          res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+          fs.createReadStream(targetMod).pipe(res);
+          return;
+        }
+      }
+
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
       const target = path.resolve(absWeb, rel);
       if (!target.startsWith(absWeb) || !fs.existsSync(target) || fs.statSync(target).isDirectory()) {
