@@ -262,7 +262,10 @@ export function letterGradeForScore(score) {
 }
 
 /**
- * Computes transparent Architecture Health Score (0-100 + A+..F letter grade).
+ * Computes calibrated, size-normalized Architecture Health Score (0-100 + A+..F letter grade).
+ * Normalizes penalty density by sqrt(nodeCount / 25) with smooth exponential decay so large
+ * enterprise solutions (e.g., 1,900-node Microsoft CoE Core) receive a meaningful grade rather
+ * than flooring immediately at 0/100.
  */
 export function computeHealthScore(atlas) {
   const rs = atlas?.stats?.riskSummary || {
@@ -274,9 +277,21 @@ export function computeHealthScore(atlas) {
     grade: 'Ready',
   };
   const circular = detectCircularDependencies(atlas);
-  const cyclePenalty = Math.min(16, circular.cycleCount * 4);
+  const nodeCount = Math.max(1, (atlas?.nodes || []).length);
+  const scale = Math.max(1, Math.sqrt(Math.max(25, nodeCount) / 25));
+
+  const crit = rs.critical || 0;
+  const high = rs.high || 0;
+  const med = rs.medium || 0;
+  const cyclePenalty = Math.min(24, circular.cycleCount * 6);
+  const rawPenalty = crit * 22 + high * 10 + med * 3.5 + cyclePenalty;
+  const normalizedPenalty = rawPenalty / scale;
+
   const almScore = Number.isFinite(rs.almReadinessScore) ? rs.almReadinessScore : 100;
-  const score = Math.max(0, almScore - cyclePenalty);
+  const score =
+    rawPenalty === 0
+      ? 100
+      : Math.max(5, Math.min(99, Math.round(100 * Math.exp(-normalizedPenalty / 150))));
   const letterGrade = letterGradeForScore(score);
 
   return {
@@ -286,13 +301,14 @@ export function computeHealthScore(atlas) {
     almReadinessScore: almScore,
     cyclePenalty,
     cycleCount: circular.cycleCount,
+    scaleFactor: Number(scale.toFixed(2)),
     breakdown: {
-      critical: rs.critical || 0,
-      high: rs.high || 0,
-      medium: rs.medium || 0,
+      critical: crit,
+      high,
+      medium: med,
       cycles: circular.cycleCount,
     },
-    formula: `max(0, ALM(${almScore}) - min(16, cycles(${circular.cycleCount}) * 4))`,
+    formula: `round(100 * exp(-((crit*22 + high*10 + med*3.5 + cycles*6) / ${scale.toFixed(2)}) / 150))`,
   };
 }
 

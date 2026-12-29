@@ -24,60 +24,62 @@
       </div>
     </div>
 
-    <div class="topbar-search">
-      <input id="search-input" type="search" placeholder="Search tables, fields, plugins, flows… (press /)" aria-label="Search solution components" autocomplete="off">
-      <button type="button" id="cmd-k-btn" class="kbd-btn" title="Open Command Palette (Ctrl+K)">Ctrl+K</button>
+    <div class="view-tabs" role="tablist" aria-label="Workspace view">
+      <button type="button" class="tab-btn" data-tab="graph" aria-selected="true">Explore</button>
+      <button type="button" class="tab-btn" data-tab="audit" aria-selected="false">Audit <span id="risk-tab-count" class="count-chip">0</span></button>
+      <button type="button" class="tab-btn" data-tab="roles" aria-selected="false">Security <span id="roles-tab-count" class="count-chip role-chip">0</span></button>
+      <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Compare</button>
     </div>
 
     <div class="topbar-actions">
-      <button type="button" id="alm-badge" class="alm-pill" title="Architecture Health &amp; ALM Readiness Score (click to inspect)">Health —</button>
-      <div class="view-tabs" role="tablist" aria-label="Workspace view">
-        <button type="button" class="tab-btn" data-tab="graph" aria-selected="true">Graph</button>
-        <button type="button" class="tab-btn" data-tab="architecture" aria-selected="false">Architecture</button>
-        <button type="button" class="tab-btn" data-tab="whatif" aria-selected="false">What-If <span id="whatif-tab-count" class="count-chip">0</span></button>
-        <button type="button" class="tab-btn" data-tab="risks" aria-selected="false">Risks <span id="risk-tab-count" class="count-chip">0</span></button>
-        <button type="button" class="tab-btn" data-tab="roles" aria-selected="false">Roles <span id="roles-tab-count" class="count-chip role-chip">0</span></button>
-        <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Diff</button>
-        <button type="button" class="tab-btn" data-tab="export" aria-selected="false">Mermaid &amp; MCP</button>
-      </div>
+      <button type="button" id="alm-badge" class="alm-pill" title="Architecture Health Score (click to open Audit → Architecture)">Health —</button>
+      <button type="button" id="cmd-k-btn" class="kbd-btn" title="Open Command Palette (Ctrl+K)">⌕ Ctrl+K</button>
       <details class="menu-dropdown" id="load-menu">
         <summary class="icon-btn" title="Load .zip, unpacked folder, or 1-click demo scenarios (100% browser-local)">⬆ Load ▾</summary>
         <div class="menu-panel" role="menu">
+          <div class="menu-group-label">Open Solution</div>
           <button type="button" id="load-atlas-btn" class="menu-item" role="menuitem">⬆ Open .zip / atlas.json (1 or multi)</button>
           <button type="button" id="load-folder-btn" class="menu-item" role="menuitem">📁 Open Unpacked Solution Folder</button>
           <hr class="menu-sep">
-          <button type="button" id="portfolio-demo-btn" class="menu-item" role="menuitem">🧩 Demo: Multi-Solution Portfolio (2)</button>
-          <button type="button" id="demo-risky-diff-btn" class="menu-item" role="menuitem">🔥 Demo: Risky Unmanaged Hotfix Diff</button>
-          <button type="button" id="demo-clean-managed-btn" class="menu-item" role="menuitem">✅ Demo: Clean Managed Release (Grade A+)</button>
+          <div class="menu-group-label">Interactive Demos</div>
+          <button type="button" id="portfolio-demo-btn" class="menu-item" role="menuitem">🧩 Multi-Solution Portfolio (2)</button>
+          <button type="button" id="demo-risky-diff-btn" class="menu-item" role="menuitem">🔥 Risky Unmanaged Hotfix Diff</button>
+          <button type="button" id="demo-clean-managed-btn" class="menu-item" role="menuitem">✅ Clean Managed Release (Grade A+)</button>
           <button type="button" id="reset-sample-btn" class="menu-item" role="menuitem" hidden>↺ Reset to Contoso Sample</button>
         </div>
       </details>
       <input type="file" id="load-atlas-file" accept=".zip,.json,application/zip,application/json" multiple hidden>
       <input type="file" id="load-folder-input" webkitdirectory directory multiple hidden>
       <details class="menu-dropdown" id="export-menu">
-        <summary class="icon-btn" title="Export offline HTML Executive Report, PNG/SVG diagram, CAB reports, or SARIF 2.1.0">⬇ Export ▾</summary>
+        <summary class="icon-btn" title="Export offline HTML report, PNG/SVG diagram, CI formats, or Mermaid &amp; MCP">⬇ Export ▾</summary>
         <div class="menu-panel" role="menu">
+          <div class="menu-group-label">Share with Team</div>
           <button type="button" id="menu-export-html" class="menu-item" role="menuitem">🌐 Executive HTML Report (.html, offline)</button>
           <button type="button" id="menu-export-png" class="menu-item" role="menuitem">🖼 Architecture Diagram (High-Res PNG)</button>
-          <button type="button" id="menu-export-svg" class="menu-item" role="menuitem">📐 Architecture Diagram (Vector SVG)</button>
-          <hr class="menu-sep">
-          <button type="button" id="download-atlas-btn" class="menu-item" role="menuitem">⬇ Download atlas.json (for MCP)</button>
-          <button type="button" id="menu-export-md" class="menu-item" role="menuitem">⬇ Markdown CAB Report (.md)</button>
-          <button type="button" id="menu-export-csv" class="menu-item" role="menuitem">⬇ CSV Risk Ledger (.csv)</button>
-          <button type="button" id="menu-export-sarif" class="menu-item" role="menuitem">⬇ OASIS SARIF 2.1.0 (.sarif)</button>
+          <button type="button" id="menu-export-md" class="menu-item" role="menuitem">📝 Markdown CAB Report (.md)</button>
           <button type="button" id="menu-print-cab" class="menu-item" role="menuitem">🖨 Print A4 CAB Sheet</button>
+          <hr class="menu-sep">
+          <div class="menu-group-label">Developer &amp; CI</div>
+          <button type="button" id="menu-open-dev-modal" class="menu-item" role="menuitem">⚡ Mermaid Diagram &amp; MCP Setup</button>
+          <button type="button" id="menu-export-svg" class="menu-item" role="menuitem">📐 Vector Diagram (.svg)</button>
+          <button type="button" id="menu-export-sarif" class="menu-item" role="menuitem">🛡 OASIS SARIF 2.1.0 (.sarif)</button>
+          <button type="button" id="menu-export-csv" class="menu-item" role="menuitem">📊 CSV Risk Ledger (.csv)</button>
+          <button type="button" id="download-atlas-btn" class="menu-item" role="menuitem">📦 Download atlas.json</button>
         </div>
       </details>
-      <a class="icon-btn" href="https://github.com/chamarairesh1982/dataverse-solution-atlas/blob/main/docs/wiki/Home.md" target="_blank" rel="noopener noreferrer" title="Open the 7-page Usage Wiki &amp; Microsoft CoE Benchmarks">📖 Wiki</a>
-      <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Blueprint Dark / Engineering Paper Light">☀ Light</button>
+      <a class="icon-btn" href="https://github.com/chamarairesh1982/dataverse-solution-atlas/blob/main/docs/wiki/Home.md" target="_blank" rel="noopener noreferrer" title="Open Documentation Wiki &amp; Microsoft CoE Benchmarks">📖</a>
+      <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Dark / Light Theme">☀</button>
     </div>
   </header>
 
-  <div id="workspace" class="workspace">
-    <!-- Left Rail: Filters & Component Navigator -->
+  <div id="workspace" class="workspace" data-mode="graph">
+    <!-- Left Rail: Filters & Component Navigator (shown in Explore view) -->
     <aside class="sidebar" aria-label="Component filters and index">
       <section class="panel-section">
-        <div class="section-label">Component Types</div>
+        <div class="section-label">
+          <span>Component Types</span>
+          <button type="button" id="toggle-empty-types" class="link-mini-btn" hidden>Show empty</button>
+        </div>
         <div id="type-filters" class="chip-grid"></div>
       </section>
 
@@ -99,6 +101,7 @@
           <span>Components</span>
           <span id="component-count" class="muted">0</span>
         </div>
+        <input id="search-input" class="sidebar-search" type="search" placeholder="Filter components… (/)" aria-label="Search solution components" autocomplete="off">
         <ul id="component-list" class="component-list"></ul>
       </section>
     </aside>
@@ -143,86 +146,92 @@
         </footer>
       </section>
 
-      <section id="view-architecture" class="view-panel" aria-label="Architecture Health and Solution Split Advisor" hidden>
-        <div class="risk-header">
-          <div>
-            <h2>Architecture Health, Circular Dependencies &amp; Monolith Split Planner</h2>
-            <p id="arch-subtitle" class="muted">Tarjan cycle analysis and 4-layer Dataverse solution modularization blueprint.</p>
+      <section id="view-audit" class="view-panel" aria-label="Audit, Architecture Health, and What-If Simulator" hidden>
+        <div class="audit-subbar">
+          <div class="sub-tabs" role="tablist" aria-label="Audit sections">
+            <button type="button" class="subtab-btn active" data-subtab="risks" aria-selected="true">Risk Ledger <span id="subtab-risk-count" class="count-chip">0</span></button>
+            <button type="button" class="subtab-btn" data-subtab="architecture" aria-selected="false">Architecture &amp; Split Plan</button>
+            <button type="button" class="subtab-btn" data-subtab="whatif" aria-selected="false">What-If Simulator <span id="whatif-tab-count" class="count-chip role-chip">0</span></button>
           </div>
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-            <button type="button" id="arch-export-html-btn" class="primary-btn">🌐 Export Offline HTML Report</button>
+            <button type="button" id="arch-export-html-btn" class="primary-btn no-print">🌐 Export Offline HTML Report</button>
+          </div>
+        </div>
+
+        <div id="subpanel-risks" class="subpanel">
+          <div class="risk-header">
+            <div>
+              <h2>ALM &amp; Architecture Risk Ledger</h2>
+              <p id="risk-formula" class="muted"></p>
+            </div>
+            <div class="risk-filters" role="group" aria-label="Filter by severity">
+              <button type="button" class="chip-btn active" data-sev="all">All</button>
+              <button type="button" class="chip-btn" data-sev="critical">Critical</button>
+              <button type="button" class="chip-btn" data-sev="high">High</button>
+              <button type="button" class="chip-btn" data-sev="medium">Medium</button>
+            </div>
+          </div>
+          <div class="risk-toolbar-row no-print">
+            <input id="risk-search" type="search" class="risk-search-input" placeholder="Filter findings by rule ID, component, file, or message…" aria-label="Filter ALM risk findings" autocomplete="off">
+            <label class="toggle-row" style="margin:0;">
+              <input type="checkbox" id="risk-group-toggle">
+              <span>Group by Rule</span>
+            </label>
+            <span id="risk-match-count" class="muted" style="font-size:0.78rem;margin-left:auto;"></span>
+          </div>
+          <div id="risk-list" class="risk-list"></div>
+        </div>
+
+        <div id="subpanel-architecture" class="subpanel" hidden>
+          <div class="risk-header">
+            <div>
+              <h2>Architecture Health, Circular Dependencies &amp; Monolith Split Planner</h2>
+              <p id="arch-subtitle" class="muted">Calibrated health score, Tarjan cycle detection, and 4-layer solution modularization blueprint.</p>
+            </div>
             <button type="button" id="copy-split-md-btn" class="mini-btn">Copy Split Blueprint (.md)</button>
           </div>
+          <div id="arch-health-cards" class="diff-summary"></div>
+          <div class="arch-section">
+            <h3>Circular Dependency Analysis (Tarjan SCC)</h3>
+            <div id="arch-cycles" class="risk-list"></div>
+          </div>
+          <div class="arch-section">
+            <h3>Proposed 4-Layer Managed Solution Architecture</h3>
+            <div id="arch-split-layers" class="arch-layer-grid"></div>
+          </div>
+          <div class="arch-section">
+            <h3>Upward Layer Couplings to Decouple Before Splitting</h3>
+            <div id="arch-upward-list" class="risk-list"></div>
+          </div>
         </div>
-        <div id="arch-health-cards" class="diff-summary"></div>
-        <div class="arch-section">
-          <h3>Circular Dependency Analysis (Tarjan SCC)</h3>
-          <div id="arch-cycles" class="risk-list"></div>
-        </div>
-        <div class="arch-section">
-          <h3>Proposed 4-Layer Managed Solution Architecture</h3>
-          <div id="arch-split-layers" class="arch-layer-grid"></div>
-        </div>
-        <div class="arch-section">
-          <h3>Upward Layer Couplings to Decouple Before Splitting</h3>
-          <div id="arch-upward-list" class="risk-list"></div>
-        </div>
-      </section>
 
-      <section id="view-whatif" class="view-panel" aria-label="Multi-Node What-If Change and Deprecation Simulator" hidden>
-        <div class="risk-header">
-          <div>
-            <h2>What-If Change &amp; Deprecation Simulator</h2>
-            <p class="muted">Select 1 or more Tables, Columns, Plugins, Flows, or Env Vars to simulate combined team blast radius and safe tear-down order.</p>
+        <div id="subpanel-whatif" class="subpanel" hidden>
+          <div class="risk-header">
+            <div>
+              <h2>What-If Change &amp; Deprecation Simulator</h2>
+              <p class="muted">Select 1 or more Tables, Columns, Plugins, Flows, or Env Vars to simulate combined team blast radius and safe tear-down order.</p>
+            </div>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <button type="button" id="whatif-highlight-btn" class="primary-btn" disabled>Highlight on Graph</button>
+              <button type="button" id="whatif-copy-md-btn" class="mini-btn" disabled>Copy CAB / Jira Brief (.md)</button>
+              <button type="button" id="whatif-clear-btn" class="mini-btn" disabled>Clear</button>
+            </div>
           </div>
-          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-            <button type="button" id="whatif-highlight-btn" class="primary-btn" disabled>Highlight on Graph</button>
-            <button type="button" id="whatif-copy-md-btn" class="mini-btn" disabled>Copy CAB / Jira Brief (.md)</button>
-            <button type="button" id="whatif-clear-btn" class="mini-btn" disabled>Clear</button>
+          <div class="whatif-picker">
+            <input id="whatif-search-input" type="search" class="risk-search-input" placeholder="Search and click any component or field to add to this What-If change set…" autocomplete="off">
+            <div id="whatif-suggestions" class="whatif-suggestions" hidden></div>
           </div>
-        </div>
-        <div class="whatif-picker">
-          <input id="whatif-search-input" type="search" class="risk-search-input" placeholder="Search and click any component or field to add to this What-If change set…" autocomplete="off">
-          <div id="whatif-suggestions" class="whatif-suggestions" hidden></div>
-        </div>
-        <div id="whatif-targets" class="whatif-targets"></div>
-        <div id="whatif-summary" class="diff-summary"></div>
-        <div class="arch-section">
-          <h3>Team Sign-Off Impact Checklist</h3>
-          <div id="whatif-teams" class="risk-list"></div>
-        </div>
-        <div class="arch-section">
-          <h3>Safe Tear-Down / Deployment Order</h3>
-          <div id="whatif-teardown" class="risk-list"></div>
-        </div>
-      </section>
-
-      <section id="view-risks" class="view-panel" aria-label="ALM and architecture risk findings" hidden>
-        <div class="risk-header">
-          <div>
-            <h2>ALM &amp; Architecture Risk Ledger</h2>
-            <p id="risk-formula" class="muted"></p>
+          <div id="whatif-targets" class="whatif-targets"></div>
+          <div id="whatif-summary" class="diff-summary"></div>
+          <div class="arch-section">
+            <h3>Team Sign-Off Impact Checklist</h3>
+            <div id="whatif-teams" class="risk-list"></div>
           </div>
-          <div class="risk-filters" role="group" aria-label="Filter by severity">
-            <button type="button" class="chip-btn active" data-sev="all">All</button>
-            <button type="button" class="chip-btn" data-sev="critical">Critical</button>
-            <button type="button" class="chip-btn" data-sev="high">High</button>
-            <button type="button" class="chip-btn" data-sev="medium">Medium</button>
-            <button type="button" id="export-csv-btn" class="mini-btn no-print">⬇ CSV</button>
-            <button type="button" id="export-md-btn" class="mini-btn no-print">⬇ Markdown</button>
-            <button type="button" id="export-sarif-btn" class="mini-btn no-print">⬇ SARIF 2.1</button>
-            <button type="button" id="print-cab-btn" class="mini-btn no-print">🖨 Print A4 CAB</button>
+          <div class="arch-section">
+            <h3>Safe Tear-Down / Deployment Order</h3>
+            <div id="whatif-teardown" class="risk-list"></div>
           </div>
         </div>
-        <div class="risk-toolbar-row no-print">
-          <input id="risk-search" type="search" class="risk-search-input" placeholder="Filter findings by rule ID, component, file, or message…" aria-label="Filter ALM risk findings" autocomplete="off">
-          <label class="toggle-row" style="margin:0;">
-            <input type="checkbox" id="risk-group-toggle">
-            <span>Group by Rule</span>
-          </label>
-          <span id="risk-match-count" class="muted" style="font-size:0.78rem;margin-left:auto;"></span>
-        </div>
-        <div id="risk-list" class="risk-list"></div>
       </section>
 
       <section id="view-roles" class="view-panel" aria-label="Security Role privilege matrix" hidden>
@@ -271,40 +280,6 @@
         </div>
         <div id="diff-summary" class="diff-summary"></div>
         <div id="diff-details" class="risk-list"></div>
-      </section>
-
-      <section id="view-export" class="view-panel" aria-label="Mermaid export and MCP setup" hidden>
-        <div class="export-grid">
-          <article class="export-card">
-            <div class="export-head">
-              <div>
-                <h2>Mermaid Architecture Diagram</h2>
-                <p class="muted">Solid arrows = declared XML/JSON metadata; dashed arrows = static C#/JS/Flow references.</p>
-              </div>
-              <button type="button" id="copy-mermaid" class="mini-btn">Copy Mermaid</button>
-            </div>
-            <pre id="mermaid-out" class="code-block"></pre>
-          </article>
-
-          <article class="export-card">
-            <div class="export-head">
-              <div>
-                <h2>Connect Your AI Assistant (Read-Only MCP)</h2>
-                <p class="muted">Ground Claude Code, Codex, or Antigravity on your exact solution graph before modifying any D365 component.</p>
-              </div>
-              <button type="button" id="copy-mcp" class="mini-btn">Copy Command</button>
-            </div>
-            <pre id="mcp-out" class="code-block"></pre>
-            <div class="export-head" style="margin-top: 1rem;">
-              <div>
-                <h3>Live HTTP MCP Probe</h3>
-                <p class="muted">Test <code>POST /mcp</code> directly against this running server.</p>
-              </div>
-              <button type="button" id="probe-mcp" class="mini-btn">Run solution_overview</button>
-            </div>
-            <pre id="mcp-probe-out" class="code-block">Click "Run solution_overview" to send a live JSON-RPC 2.0 MCP call to /mcp.</pre>
-          </article>
-        </div>
       </section>
     </main>
 
@@ -365,6 +340,46 @@
     <div class="drop-card">
       <strong>Drop Dynamics 365 <code>.zip</code> or <code>atlas.json</code></strong>
       <p>Parsed 100% locally in your browser — nothing leaves your machine.</p>
+    </div>
+  </div>
+
+  <div id="dev-modal" class="cmd-overlay" hidden role="dialog" aria-modal="true" aria-label="Mermaid Diagram and MCP Setup">
+    <div class="dev-modal-box">
+      <div class="dev-modal-head">
+        <strong>Mermaid Architecture Diagram &amp; Read-Only MCP Setup</strong>
+        <button type="button" id="close-dev-modal" class="mini-btn" aria-label="Close">×</button>
+      </div>
+      <div class="export-grid" style="padding:1rem;overflow-y:auto;max-height:76vh;">
+        <article class="export-card">
+          <div class="export-head">
+            <div>
+              <h2>Mermaid Architecture Diagram</h2>
+              <p class="muted">Solid arrows = declared XML/JSON; dashed arrows = static code/formula refs.</p>
+            </div>
+            <button type="button" id="copy-mermaid" class="mini-btn">Copy Mermaid</button>
+          </div>
+          <pre id="mermaid-out" class="code-block"></pre>
+        </article>
+
+        <article class="export-card">
+          <div class="export-head">
+            <div>
+              <h2>Connect Your AI Assistant (11 Read-Only MCP Tools)</h2>
+              <p class="muted">Ground Claude Code, Codex, or Antigravity on your exact solution graph.</p>
+            </div>
+            <button type="button" id="copy-mcp" class="mini-btn">Copy Command</button>
+          </div>
+          <pre id="mcp-out" class="code-block"></pre>
+          <div class="export-head" style="margin-top: 1rem;">
+            <div>
+              <h3>Live HTTP MCP Probe</h3>
+              <p class="muted">Test <code>POST /mcp</code> directly against this server.</p>
+            </div>
+            <button type="button" id="probe-mcp" class="mini-btn">Run solution_overview</button>
+          </div>
+          <pre id="mcp-probe-out" class="code-block">Click "Run solution_overview" to send a live JSON-RPC 2.0 MCP call to /mcp.</pre>
+        </article>
+      </div>
     </div>
   </div>
 

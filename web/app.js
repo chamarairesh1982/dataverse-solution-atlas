@@ -72,6 +72,9 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     roleGlobalDeleteOnly: false,
     whatIfIds: new Set(),
     whatIfSimulation: null,
+    activeTab: 'graph',
+    auditSubTab: 'risks',
+    showEmptyTypes: false,
     cmdOpen: false,
     cmdIndex: 0,
     cmdItems: [],
@@ -249,7 +252,16 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
 
   function renderTypeFilters() {
     const counts = state.atlas.stats.typeCounts || {};
-    const html = Object.entries(TYPE_META)
+    const entries = Object.entries(TYPE_META);
+    const emptyCount = entries.filter(([t]) => !(counts[t] || 0)).length;
+    const toggleBtn = $('#toggle-empty-types');
+    if (toggleBtn) {
+      toggleBtn.hidden = emptyCount === 0;
+      toggleBtn.textContent = state.showEmptyTypes ? 'Hide empty' : `Show empty (${emptyCount})`;
+    }
+
+    const visibleEntries = state.showEmptyTypes ? entries : entries.filter(([t]) => (counts[t] || 0) > 0);
+    const html = visibleEntries
       .map(([type, meta]) => {
         const active = state.enabledTypes.has(type);
         return `<button type="button" class="type-chip" data-type="${type}" aria-pressed="${active}" style="--chip-color: var(${meta.colorVar})">
@@ -712,11 +724,32 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     renderDossier();
   }
 
+  function switchAuditSubTab(subName) {
+    state.auditSubTab = subName;
+    $$('.subtab-btn').forEach((b) => {
+      const on = b.dataset.subtab === subName;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    $$('#view-audit .subpanel').forEach((p) => {
+      p.hidden = p.id !== `subpanel-${subName}`;
+    });
+  }
+
   function switchTab(tabName) {
+    // Support legacy sub-view names cleanly (risks/architecture/whatif -> audit sub-tab)
+    if (tabName === 'risks' || tabName === 'architecture' || tabName === 'whatif') {
+      switchAuditSubTab(tabName);
+      tabName = 'audit';
+    }
+    state.activeTab = tabName;
     $$('.tab-btn').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tabName)));
     $$('.view-panel').forEach((p) => {
       p.hidden = p.id !== `view-${tabName}`;
     });
+    const ws = $('#workspace');
+    if (ws) ws.setAttribute('data-mode', tabName === 'graph' ? 'graph' : 'full');
+    if (tabName === 'graph') fitGraphToView();
   }
 
   const ROLE_VERBS = ['Create', 'Read', 'Write', 'Delete', 'Append', 'AppendTo', 'Assign', 'Share'];
@@ -903,7 +936,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
         .join('');
     }
 
-    $$('#view-architecture .arch-jump').forEach((btn) => {
+    $$('#subpanel-architecture .arch-jump').forEach((btn) => {
       btn.addEventListener('click', () => {
         switchTab('graph');
         selectComponent(btn.dataset.id);
@@ -990,7 +1023,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
           )
           .join('');
 
-    $$('#view-whatif .wi-jump').forEach((btn) => {
+    $$('#subpanel-whatif .wi-jump').forEach((btn) => {
       btn.addEventListener('click', () => {
         switchTab('graph');
         selectComponent(btn.dataset.id);
@@ -1013,6 +1046,27 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
   function bindEvents() {
     $$('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $$('.subtab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchAuditSubTab(btn.dataset.subtab));
+    });
+
+    $('#toggle-empty-types')?.addEventListener('click', () => {
+      state.showEmptyTypes = !state.showEmptyTypes;
+      renderTypeFilters();
+    });
+
+    function openDevModal() {
+      if ($('#dev-modal')) $('#dev-modal').hidden = false;
+    }
+    function closeDevModal() {
+      if ($('#dev-modal')) $('#dev-modal').hidden = true;
+    }
+    $('#menu-open-dev-modal')?.addEventListener('click', openDevModal);
+    $('#close-dev-modal')?.addEventListener('click', closeDevModal);
+    $('#dev-modal')?.addEventListener('click', (ev) => {
+      if (ev.target === $('#dev-modal')) closeDevModal();
     });
 
     $$('.seg-btn').forEach((btn) => {
@@ -1133,6 +1187,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       const actions = [
         { kind: 'Action', title: 'Open Architecture Health & Solution Split Planner', run: () => switchTab('architecture') },
         { kind: 'Action', title: 'Open What-If Change & Deprecation Simulator', run: () => switchTab('whatif') },
+        { kind: 'Action', title: 'Open Mermaid Diagram & MCP Setup', run: () => openDevModal() },
         { kind: 'Action', title: 'Export Self-Contained HTML Executive Report (.html)', run: () => $('#menu-export-html')?.click() },
         { kind: 'Action', title: 'Export High-Res Architecture Diagram (.png)', run: () => $('#menu-export-png')?.click() },
         { kind: 'Action', title: 'Export Architecture Diagram (.svg)', run: () => $('#menu-export-svg')?.click() },
@@ -1663,7 +1718,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
 
-    $('#export-csv-btn')?.addEventListener('click', () => {
+    $('#menu-export-csv')?.addEventListener('click', () => {
       if (!state.atlas) return;
       triggerDownload(
         `${state.atlas.solution.uniqueName || 'solution'}-alm-risks.csv`,
@@ -1672,7 +1727,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       );
     });
 
-    $('#export-md-btn')?.addEventListener('click', () => {
+    $('#menu-export-md')?.addEventListener('click', () => {
       if (!state.atlas) return;
       triggerDownload(
         `${state.atlas.solution.uniqueName || 'solution'}-cab-audit.md`,
@@ -1681,7 +1736,7 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       );
     });
 
-    $('#export-sarif-btn')?.addEventListener('click', () => {
+    $('#menu-export-sarif')?.addEventListener('click', () => {
       if (!state.atlas) return;
       triggerDownload(
         `${state.atlas.solution.uniqueName || 'solution'}.sarif`,
@@ -1690,10 +1745,6 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       );
     });
 
-    $('#print-cab-btn')?.addEventListener('click', () => window.print());
-    $('#menu-export-md')?.addEventListener('click', () => $('#export-md-btn')?.click());
-    $('#menu-export-csv')?.addEventListener('click', () => $('#export-csv-btn')?.click());
-    $('#menu-export-sarif')?.addEventListener('click', () => $('#export-sarif-btn')?.click());
     $('#menu-print-cab')?.addEventListener('click', () => window.print());
 
     function exportHtmlExecutive() {
@@ -1904,13 +1955,13 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     const savedTheme = localStorage.getItem('dataverse-atlas-theme');
     if (savedTheme === 'light') {
       document.documentElement.setAttribute('data-theme', 'light');
-      $('#theme-toggle').textContent = '☾ Dark';
+      $('#theme-toggle').textContent = '☾';
     }
     $('#theme-toggle').addEventListener('click', () => {
       const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('dataverse-atlas-theme', next);
-      $('#theme-toggle').textContent = next === 'light' ? '☾ Dark' : '☀ Light';
+      $('#theme-toggle').textContent = next === 'light' ? '☾' : '☀';
     });
 
     // Keyboard shortcuts (including Ctrl+K / Cmd+K Command Palette)
@@ -1925,9 +1976,11 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
       if (ev.key === '/' && !inInput) {
         ev.preventDefault();
-        $('#search-input').focus();
+        if (state.activeTab === 'graph') $('#search-input')?.focus();
+        else openCmdPalette();
       } else if (ev.key === 'Escape') {
         closeAllMenus();
+        closeDevModal();
         selectComponent(null, { center: false });
       } else if ((ev.key === 'f' || ev.key === 'F') && !inInput) {
         fitGraphToView();
@@ -1965,9 +2018,10 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     const health = atlas.stats.healthScore || computeHealthScore(atlas);
     const almEl = $('#alm-badge');
     almEl.textContent = `Health ${health.score}/100 · ${health.letterGrade}`;
-    almEl.title = `Architecture Health: ${health.score}/100 (Grade ${health.letterGrade}) · ALM Readiness: ${alm.almReadinessScore}/100 · Cycles: ${health.cycleCount} — Click to open Architecture Advisor`;
+    almEl.title = `Architecture Health: ${health.score}/100 (Grade ${health.letterGrade}) · ALM Readiness: ${alm.almReadinessScore}/100 · Cycles: ${health.cycleCount} — Click to open Audit → Architecture`;
     almEl.className = 'alm-pill ' + (health.score >= 85 ? 'sev-ok' : health.score >= 60 ? 'sev-high' : 'sev-critical');
     $('#risk-tab-count').textContent = String(alm.total);
+    if ($('#subtab-risk-count')) $('#subtab-risk-count').textContent = String(alm.total);
 
     const footerEl = $('#scope-footer');
     if (footerEl) {

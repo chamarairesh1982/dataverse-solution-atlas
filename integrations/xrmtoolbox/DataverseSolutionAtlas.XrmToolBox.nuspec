@@ -2,7 +2,7 @@
 <package>
   <metadata>
     <id>DataverseSolutionAtlas.XrmToolBox</id>
-    <version>1.6.0</version>
+    <version>1.7.0</version>
     <title>Dataverse Solution Atlas</title>
     <authors>Chamara Iresh</authors>
     <owners>Chamara</owners>
@@ -14,7 +14,7 @@
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <summary>Dynamics 365 &amp; Dataverse Solution Knowledge Graph, 29-Rule ALM Auditor, Monolith Split Planner, What-If Simulator &amp; Quick Live Scan.</summary>
     <description>Inspect any Dynamics 365 / Power Platform solution directly from your connected XrmToolBox environment with 100% local privacy. Includes Quick Live Metadata Scan (&lt;5s, no ExportSolution timeout), 29 deterministic ALM/security rules (Power Fx N+1, Xrm.Page, DOM/Sync XHR, RetrieveMultiple sync plugins, Classic Workflows, Active Layers, compiled .dll scanning), Security Role Matrix + Privilege Drift, Tarjan Circular Dependency &amp; 4-Layer Solution Split Planner, Multi-Node What-If Simulator, and Self-Contained Offline HTML Executive Reports.</description>
-    <releaseNotes>v1.6.0: Added Quick Live Metadata Scan (&lt;5s zero-export mode), 6 new Dynamics 365 rules (#24-#29: unsupported DOM, sync XHR, sync RetrieveMultiple plugins, classic XAML workflows/dialogs, missing AsyncAutoDelete, disabled automations), 0-100 Architecture Health Score &amp; 4-Layer Monolith Split Planner (Tarjan SCC circular dependency detector), Multi-Node What-If Change Simulator, Self-Contained Offline HTML Executive Report, High-Res SVG/PNG Export, Ctrl+K Command Palette, and 1-Click Demo Scenarios.</releaseNotes>
+    <releaseNotes>v1.7.0: UX Clarity &amp; Craft release — streamlined single-row 4-workspace navigation (Explore, Audit, Security, Compare), full-width tables &amp; diff views (auto-collapsing side rails outside Graph), zero-count component chips hidden by default, Mermaid &amp; MCP modal under Export, and size-normalized Architecture Health Score calibrated for enterprise solutions.</releaseNotes>
     <copyright>Copyright (c) 2026 Chamara Iresh</copyright>
     <tags>XrmToolBox Plugins Dataverse Dynamics365 PowerPlatform ALM BlastRadius KnowledgeGraph CanvasApps</tags>
     <dependencies>

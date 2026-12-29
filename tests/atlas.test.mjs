@@ -1872,9 +1872,18 @@ test('v1.6.0: Tarjan Circular Dependency Detector, 0-100 Health Score, and 4-Lay
 
   const health = computeHealthScore(atlas);
   assert.equal(health.cycleCount, 1);
-  assert.equal(health.cyclePenalty, 4);
+  assert.equal(health.cyclePenalty, 6);
   assert.equal(health.score, 96);
   assert.equal(health.letterGrade, 'A+');
+
+  // Verify size-normalized calibration on enterprise-scale solution (1,924 nodes, 129 findings -> realistic mid-score, NOT 0/100)
+  const syntheticCoE = {
+    nodes: Array.from({ length: 1924 }, (_, i) => ({ id: `n:${i}`, type: i < 400 ? 'table' : 'field', displayName: `N${i}` })),
+    edges: [],
+    stats: { riskSummary: { critical: 2, high: 20, medium: 107, total: 129, almReadinessScore: 0 } },
+  };
+  const coeHealth = computeHealthScore(syntheticCoE);
+  assert.ok(coeHealth.score >= 45 && coeHealth.score <= 80, `Expected calibrated enterprise score in 45..80, got ${coeHealth.score}`);
 
   const split = recommendSolutionSplit(atlas);
   assert.ok(split.upwardViolationCount >= 1, 'Expected upward layer coupling warning for table -> web_resource form library');
