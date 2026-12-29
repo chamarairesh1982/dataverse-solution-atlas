@@ -4,6 +4,34 @@
  * components, dependency shifts, new/resolved ALM risks, and managed-layer transitions.
  */
 
+const DEPTH_RANK = {
+  none: 0,
+  basic: 1,
+  local: 2,
+  deep: 3,
+  global: 4,
+};
+
+function indexRolePrivileges(atlas) {
+  const map = new Map();
+  for (const n of atlas.nodes || []) {
+    if (n.type !== 'security_role') continue;
+    for (const p of n.metadata?.privileges || []) {
+      const table = String(p.table || '').toLowerCase();
+      const verb = String(p.verb || '');
+      if (!table || !verb) continue;
+      map.set(`${n.id}|${table}|${verb}`, {
+        roleId: n.id,
+        roleName: n.displayName || n.name,
+        table,
+        verb,
+        level: p.level || 'Unknown',
+      });
+    }
+  }
+  return map;
+}
+
 export function diffAtlases(baseAtlas, targetAtlas) {
   const baseNodes = new Map(baseAtlas.nodes.map((n) => [n.id, n]));
   const targetNodes = new Map(targetAtlas.nodes.map((n) => [n.id, n]));
@@ -38,6 +66,43 @@ export function diffAtlases(baseAtlas, targetAtlas) {
   const baseScore = baseAtlas.stats.riskSummary.almReadinessScore;
   const targetScore = targetAtlas.stats.riskSummary.almReadinessScore;
 
+  // Detect Security Role Privilege Drift (escalations vs. least-privilege reductions)
+  const basePrivs = indexRolePrivileges(baseAtlas);
+  const targetPrivs = indexRolePrivileges(targetAtlas);
+  const allPrivKeys = new Set([...basePrivs.keys(), ...targetPrivs.keys()]);
+  const rolePrivilegeDrifts = [];
+  for (const key of allPrivKeys) {
+    const b = basePrivs.get(key);
+    const t = targetPrivs.get(key);
+    const fromLevel = b ? b.level : 'None';
+    const toLevel = t ? t.level : 'None';
+    if (fromLevel.toLowerCase() === toLevel.toLowerCase()) continue;
+    const fromRank = DEPTH_RANK[fromLevel.toLowerCase()] ?? 0;
+    const toRank = DEPTH_RANK[toLevel.toLowerCase()] ?? 0;
+    const direction = toRank > fromRank ? 'escalated' : 'reduced';
+    const ref = t || b;
+    rolePrivilegeDrifts.push({
+      roleId: ref.roleId,
+      roleName: ref.roleName,
+      table: ref.table,
+      verb: ref.verb,
+      fromLevel,
+      toLevel,
+      direction,
+      isCriticalDeleteEscalation: direction === 'escalated' && ref.verb.toLowerCase() === 'delete' && toRank === 4,
+    });
+  }
+  rolePrivilegeDrifts.sort(
+    (a, b) =>
+      Number(b.isCriticalDeleteEscalation) - Number(a.isCriticalDeleteEscalation) ||
+      (a.direction === 'escalated' ? 0 : 1) - (b.direction === 'escalated' ? 0 : 1) ||
+      a.roleName.localeCompare(b.roleName) ||
+      a.table.localeCompare(b.table) ||
+      a.verb.localeCompare(b.verb)
+  );
+  const privilegeEscalations = rolePrivilegeDrifts.filter((d) => d.direction === 'escalated').length;
+  const privilegeReductions = rolePrivilegeDrifts.filter((d) => d.direction === 'reduced').length;
+
   return {
     base: {
       uniqueName: baseAtlas.solution.uniqueName,
@@ -65,6 +130,8 @@ export function diffAtlases(baseAtlas, targetAtlas) {
       removedEdges: removedEdges.length,
       newRisks: newRisks.length,
       resolvedRisks: resolvedRisks.length,
+      privilegeEscalations,
+      privilegeReductions,
     },
     addedNodes,
     removedNodes,
@@ -72,5 +139,6 @@ export function diffAtlases(baseAtlas, targetAtlas) {
     removedEdges,
     newRisks,
     resolvedRisks,
+    rolePrivilegeDrifts,
   };
 }

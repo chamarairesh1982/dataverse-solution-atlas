@@ -21,8 +21,18 @@ export function formatPrCommentMarkdown(diff) {
     `| **Packaging Layer** | ${diff.base.managed ? 'Managed' : 'Unmanaged'} | ${diff.target.managed ? 'Managed' : 'Unmanaged'} | \`${diff.managedTransition}\` |`,
     `| **Components Changed** | — | +${diff.counts.addedNodes} / −${diff.counts.removedNodes} | ${diff.counts.addedEdges} new / ${diff.counts.removedEdges} removed edges |`,
     `| **ALM Risks** | — | +${diff.counts.newRisks} new / −${diff.counts.resolvedRisks} resolved | — |`,
+    `| **Security Role Privilege Drift** | — | +${diff.counts.privilegeEscalations || 0} escalated / −${diff.counts.privilegeReductions || 0} tightened | — |`,
     '',
   ];
+
+  if (diff.rolePrivilegeDrifts?.length > 0) {
+    lines.push('### Security Role Privilege Drift');
+    for (const d of diff.rolePrivilegeDrifts.slice(0, 25)) {
+      const tag = d.direction === 'escalated' ? (d.isCriticalDeleteEscalation ? '🚨 ESCALATED (GLOBAL DELETE)' : '⚠️ ESCALATED') : '✅ TIGHTENED';
+      lines.push(`- **${tag}** \`${d.roleName}\` on \`${d.table}\` (\`${d.verb}\`): \`${d.fromLevel}\` → \`${d.toLevel}\``);
+    }
+    lines.push('');
+  }
 
   if (diff.newRisks.length > 0) {
     lines.push('### Newly Introduced ALM Risks');

@@ -1,81 +1,58 @@
-# Launch & Cross-Link Kit (Medium, Blogger, LinkedIn & GitHub Pins)
+# Launch & Cross-Link Kit (Medium, Blogger, LinkedIn, Reddit & GitHub Pins)
 
-Use this kit to connect **Dataverse Solution Atlas** directly to your existing Microsoft Dynamics 365, Power Platform ALM, and MCP writing.
+Use this kit to announce **Dataverse Solution Atlas (`v1.5.1`)** across LinkedIn, Medium, Blogger, `r/PowerPlatform`, `r/Dynamics365`, and your GitHub profile.
 
 ---
 
-## 1. GitHub Profile Pinning Checklist (30 seconds)
+## 1. Live Official Links (All Channels)
+- **Live Browser Explorer (100% Client-Side, Zero Upload):** https://dataverse-solution-atlas.web.app/
+- **Visual Studio Code Marketplace:** https://marketplace.visualstudio.com/items?itemName=ChamaraIresh.dataverse-solution-atlas-vscode (`code --install-extension ChamaraIresh.dataverse-solution-atlas-vscode`)
+- **XrmToolBox Plugin (NuGet.org):** https://www.nuget.org/packages/DataverseSolutionAtlas.XrmToolBox
+- **Public Read-Only HTTP MCP (Cloudflare Workers):** `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp`
+- **GitHub Repository & 8-Page Usage Wiki:** https://github.com/chamarairesh1982/dataverse-solution-atlas
 
-GitHub's public API does not allow changing profile pins programmatically, so update them in the UI:
+---
 
+## 2. GitHub Profile Pinning Checklist (30 seconds)
 1. Open https://github.com/chamarairesh1982 and click **Customize your pins**.
-2. **Unpin** older/description-less repos (such as `tipitaka-knowledge-grap` or `ReviewPortal-API`).
-3. **Pin** these high-signal repos to show both sides of your engineering work cleanly:
-   - `chamarairesh1982/dataverse-solution-atlas` *(Enterprise Dynamics 365 / Dataverse / ALM / MCP)*
-   - `chamarairesh1982/lanka-atlas` *(Trilingual citation-first atlas + PWA + Cloudflare MCP)*
-   - `chamarairesh1982/mahavamsa-graph` *(Citation-first historical lineage graph)*
-   - `chamarairesh1982/ml-cybersecurity` *(MSc Cybersecurity & ML)*
-4. Add a short **Blog / Website** link in GitHub Profile Settings (e.g., `https://medium.com/@chamarairesh` or `https://dataverse-solution-atlas.web.app/`).
+2. Pin **`chamarairesh1982/dataverse-solution-atlas`** first (Enterprise Dynamics 365 / Dataverse / Power Platform ALM / XrmToolBox / VS Code / MCP).
+3. Add `https://dataverse-solution-atlas.web.app/` to your profile website or pinned showcase.
 
 ---
 
-## 2. Medium / Blogger Companion Article Draft
+## 3. Medium / Blogger Companion Article Outline
 
 **Suggested Title:**
-> *Why Hardcoded CRM Validations Break Dynamics 365 Solutions — And How I Built a Citation-First Knowledge Graph + MCP Server to Catch Them Before Prod*
+> *Auditing Microsoft's 28.9 MB CoE Starter Kit in 4 Seconds Browser-Locally: Building a Citation-First Dynamics 365 Knowledge Graph, XrmToolBox Plugin, VS Code Extension & MCP Server*
 
 **Suggested Subtitle:**
-> *Turning `pac solution unpack` XML, C# plugins, Power Automate flows, BPFs, Custom APIs, and PCF controls into a zero-dependency Blast-Radius Atlas for developers and AI agents.*
+> *How I mapped 18 Dataverse & Power Platform component types (including nested Canvas App `.msapp` Power Fx), 23 ALM/security rules, a Security Role Privilege Matrix, and compiled `.dll` checks with zero dependencies.*
 
-**Links to embed near the top:**
-- Live Interactive Explorer (100% browser-local privacy): https://dataverse-solution-atlas.web.app/
-- Public Read-Only Streamable HTTP MCP (Cloudflare Workers): `https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp`
-- Open-Source GitHub Repo (MIT, zero dependencies): https://github.com/chamarairesh1982/dataverse-solution-atlas
-
-**Suggested Article Structure (tie directly to your existing posts):**
-
-1. **The Real Problem in Enterprise Dynamics 365 & Power Platform**
-   - Reference your earlier article *"How Hardcoded CRM Validations Quietly Destroy Systems"* and your ALM guides.
-   - In a mature Dataverse org, modifying one column like `opportunity.discountpercentage` can silently break:
-     - a synchronous PreValidation C# plugin with a hardcoded OptionSet integer (`100000002`),
-     - a Power Automate Cloud Flow whose Dataverse trigger has empty `filteringattributes`,
-     - a Business Process Flow stage,
-     - a bound PCF Control (`ControlManifest.xml`),
-     - a RibbonDiffXml command pointing to `$webresource:...`, and
-     - a legacy `Xrm.Page` form script with a hardcoded Dev GUID.
-   - The official Power Platform Solution Checker helps, but it doesn't give you a **connected cross-artifact blast-radius graph** or a **read-only MCP server** that prevents AI coding assistants from hallucinating CRM dependencies.
-
-2. **The Design Principle: Every Edge Needs a `file:line` Receipt**
-   - Explain why you separated **`declared` metadata** (`Entity.xml`, `SdkMessageProcessingSteps/*.xml`, `Workflows/*.json`, `Workflows/*.xaml`, `customapi.xml`, `RibbonDiff.xml`, `ControlManifest.xml`) from **`static_ref` code references** (C# `GetAttributeValue`, `ColumnSet`, `Xrm.WebApi`, Flow expressions).
-   - Highlight the **19 built-in automated ALM & security checks + Custom Team Policy Engine** (`UNFILTERED_UPDATE_PLUGIN`, `SYNC_HTTP_IN_PLUGIN`, `HARDCODED_ENVIRONMENT_URL`, `FLOW_INFINITE_LOOP_RISK`, `COLUMNSET_ALL_COLUMNS`, `RETRIEVEMULTIPLE_NO_TOPCOUNT`, `HARDCODED_VALIDATION`, `HARDCODED_GUID`, `UNFILTERED_DATAVERSE_FLOW_TRIGGER`, `RIBBON_ORPHAN_WEBRESOURCE`, `FLOW_UNMANAGED_CONNECTION_REF`, `POWER_PAGES_FETCHXML_NO_COUNT`, `POWER_PAGES_LIQUID_UNESCAPED_OUTPUT`, `DEPRECATED_XRM_PAGE`, `CUSTOM_API_MISSING_PLUGIN_TYPE`, `SECURITY_ROLE_GLOBAL_DELETE`, `MISSING_PUBLISHER_PREFIX`, `BUSINESS_RULE_JS_CONFLICT`, `CROSS_SOLUTION_LAYER_COLLISION`) plus `dataverse-atlas.config.json` expiring CAB waivers.
-
-3. **Zero-Upload Browser `.zip` Drop + Live Dataverse Connector + SARIF 2.1.0 CI/CD Gates**
-   - Drop any raw `make.powerapps.com` `.zip` export (or multiple `.zip`s for Multi-Solution Portfolio layer-collision mapping!) directly onto https://dataverse-solution-atlas.web.app/ — parsed 100% client-side via native `DecompressionStream` with zero uploads.
-   - Or run the CLI offline (`node src/cli.mjs build --source ./unpacked`) or live against Dataverse Web API v9.2 (`node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution MySolution`), export **SARIF 2.1.0** for native GitHub inline PR annotations, or drop `templates/azure-pipelines-alm-gate.yml` into Azure DevOps.
-
-4. **Grounding AI Coding Agents with 9 Read-Only MCP Tools & Before/After Fix Recipes**
-   - Connect back to your Blogger MCP + Dataverse writing.
-   - Highlight the live public Cloudflare Worker MCP (`https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp`), the 9 read-only tools (including `get_fix_recipe` with graph-derived `ColumnSet` / `FilteringAttributes` patches and 1-click AI Refactor Prompts), and the 1-line `claude mcp add` local stdio setup.
+**Key Proof Points (Verified Against Official Microsoft `coe-starter-kit` Managed & Unmanaged `.zip` Releases):**
+- **`CenterofExcellenceCoreComponents_4.50.9_managed.zip` (28.9 MB, 534 entries):** Parsed in **4.36s** into **1,924 nodes**, **3,240 citation-pinned edges** (including **214 Canvas App → Table**, **42 Canvas App → Flow**, **269 Flow → Env Var**, and **82 Parent → Child Flow** edges extracted from 69 embedded `.msapp` archives), **603 Security Role privileges**, and **129 ALM/Power Fx findings** (including **15 real `ForAll-Patch` N+1 loops** and **1 hardcoded GUID** inside Microsoft's own Canvas Apps).
+- **3-Solution CoE Portfolio Merge (`Core` + `Nurture` + `InnovationBacklog`):** Merged **2,744 nodes / 3,669 edges** in **13 ms**, catching **26 real cross-solution layer collisions**.
+- **Managed vs. Unmanaged Parity:** `CenterofExcellencePipelineAccelerator` Managed vs. Unmanaged parsed with exact 1:1 parity (`247` nodes, `297` edges, `6` risks) and clean `unmanaged_to_managed` / `managed_to_unmanaged_warning` diff detection.
 
 ---
 
-## 3. Short LinkedIn / X Launch Post
+## 4. Ready-to-Post LinkedIn / Reddit (`r/PowerPlatform`, `r/Dynamics365`) Launch Post
 
-> In Dynamics 365 & Power Platform, touching one column like `opportunity.discountpercentage` can quietly break a C# plugin, a Power Automate trigger, a BPF stage, a PCF control, a Ribbon command, and a legacy `Xrm.Page` script all at once.
+> In enterprise Dynamics 365 & Power Platform projects, changing one column or promoting a managed layer can quietly break a C# plugin, a Power Automate flow, a Canvas App Power Fx formula, a Business Rule, a Ribbon button, and a Security Role all at once.
 >
-> So I built **Dataverse Solution Atlas v1.0** — a zero-dependency open-source tool (Node.js 22+) that turns any exported `make.powerapps.com` `.zip`, unpacked solution folder, or live Dataverse org into:
-> - A 5-lane **Dependency & Blast-Radius Graph** across **17 component types** where every edge cites an exact `file:line` receipt
-> - A **19-rule ALM & Security Auditor** (catching `ColumnSet(true)`, unfiltered `Update` plugins, Power Automate infinite loops, Power Pages Liquid XSS, hardcoded Dev URLs, orphan Ribbon scripts & **Multi-Solution Layer Collisions**) + custom team policies
-> - **Before/After Code Fix Recipes**, **OASIS SARIF 2.1.0** (native GitHub inline PR annotations), **Azure DevOps ALM Gate** template, and printable **A4 CAB Sign-Off Reports**
-> - A **9-Tool Read-Only MCP Server** (stdio + live Cloudflare Worker HTTP) so Claude Code / Codex / Antigravity verify blast radius before touching CRM code
+> So I built **Dataverse Solution Atlas** — a free, MIT open-source, zero-dependency platform that turns any exported `make.powerapps.com` `.zip` (Managed or Unmanaged), unpacked folder, or live Dataverse environment into:
 >
-> Drag & drop your own `.zip` right in the browser (100% client-side, zero uploads):
-> https://dataverse-solution-atlas.web.app/
+> - **Interactive 5-Lane Blast-Radius Graph (18 Component Types):** Tables, Columns, Plugins, Custom APIs, Cloud Flows (including Child Flows & Env Vars), BPFs, Business Rules, Model-Driven Apps, **nested `.msapp` Canvas App DataSources & Power Fx**, Power Pages Liquid, RibbonDiffXml, PCF Controls, WebResources, Connection Refs, Webhooks, and Security Roles — every edge backed by an exact `file:line` receipt.
+> - **23 Deterministic ALM, Security & Power Fx Rules + Custom Team Policies:** Catches `ColumnSet(true)`, unfiltered `Update` plugins, sync `HttpClient`, Power Automate infinite loops, **`ForAll(...Patch(...))` N+1 Canvas App loops**, hardcoded Dev URLs/GUIDs, Power Pages Liquid XSS, **Multi-Solution Layer Collisions**, **Live Active Unmanaged Layer Overrides (`msdyn_componentlayer`)**, and **safe static binary auditing of compiled `PluginAssemblies/*.dll`**.
+> - **Interactive Security Role Privilege Matrix + Privilege Drift Diff:** Inspect Create/Read/Write/Delete/Append/Assign/Share depths across every role, flag Org-Wide Global Delete grants, catch privilege escalations in PR diffs, and export CSV/SARIF 2.1.0/A4 CAB reports.
+> - **9-Tool Read-Only MCP Server:** Ground Claude Code, Codex, Antigravity, or Cursor on real Dataverse blast radius and Before/After Fix Recipes before editing CRM code.
 >
-> Live Remote HTTP MCP:
-> https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp
+> Benchmarked against Microsoft's own **28.9 MB CoE Core Managed `.zip`**: **1,924 components, 3,240 citation-pinned edges (214 Canvas→Table, 42 Canvas→Flow, 269 Flow→EnvVar, 82 Child-Flow), 603 Security Role privileges, and 129 findings** — parsed **100% locally in your browser** (zero uploads!).
 >
-> Open-source MIT repo (v1.0.0):
-> https://github.com/chamarairesh1982/dataverse-solution-atlas
+> Try it everywhere:
+> - Web Explorer (drag & drop `.zip` locally): https://dataverse-solution-atlas.web.app/
+> - VS Code Extension: https://marketplace.visualstudio.com/items?itemName=ChamaraIresh.dataverse-solution-atlas-vscode
+> - XrmToolBox Plugin (NuGet): https://www.nuget.org/packages/DataverseSolutionAtlas.XrmToolBox
+> - Remote HTTP MCP: https://dataverse-solution-atlas-mcp.chamara-iresh.workers.dev/mcp
+> - GitHub + 8-Page Wiki (MIT): https://github.com/chamarairesh1982/dataverse-solution-atlas
 >
-> #Dynamics365 #Dataverse #PowerPlatform #ALM #MCP #OpenSource
+> #Dynamics365 #Dataverse #PowerPlatform #XrmToolBox #VSCode #ALM #PowerFx #MCP #OpenSource

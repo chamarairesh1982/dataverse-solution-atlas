@@ -1649,3 +1649,79 @@ test('v1.5.0: compiled .dll static binary scanner, XrmToolBox CompiledAssemblyAu
   assert.ok(indexHtml.includes('id="view-roles"'));
   assert.ok(indexHtml.includes('id="export-roles-csv-btn"'));
 });
+
+test('v1.5.1: Security Role Privilege Drift detects escalations, Global Delete alerts, and hardening in Diff & PR Markdown', () => {
+  const makeRoleSnap = (version, privsXml) =>
+    buildSolutionAtlasFromFiles(
+      new Map([
+        [
+          'Other/Solution.xml',
+          `<ImportExportXml><SolutionManifest><UniqueName>RoleDriftSol</UniqueName><Version>${version}</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>`,
+        ],
+        [
+          'Entities/contoso_deal/Entity.xml',
+          '<Entity><Name LocalizedName="Deal">contoso_deal</Name><EntityInfo><entity Name="contoso_deal"><attributes></attributes></entity></EntityInfo></Entity>',
+        ],
+        [
+          'Roles/SalesRole.xml',
+          `<Role id="{cccc1111-1111-1111-1111-111111111111}" name="Sales Rep"><RolePrivileges>${privsXml}</RolePrivileges></Role>`,
+        ],
+      ]),
+      `role-snap-${version}`
+    );
+
+  const v1 = makeRoleSnap(
+    '1.0.0.0',
+    '<RolePrivilege name="prvReadcontoso_deal" level="Basic" /><RolePrivilege name="prvDeletecontoso_deal" level="Basic" /><RolePrivilege name="prvWritecontoso_deal" level="Global" />'
+  );
+  const v2 = makeRoleSnap(
+    '1.1.0.0',
+    '<RolePrivilege name="prvReadcontoso_deal" level="Global" /><RolePrivilege name="prvDeletecontoso_deal" level="Global" /><RolePrivilege name="prvWritecontoso_deal" level="Local" />'
+  );
+
+  const diff = diffAtlases(v1, v2);
+  assert.equal(diff.counts.privilegeEscalations, 2, 'Expected 2 privilege escalations (Read + Delete)');
+  assert.equal(diff.counts.privilegeReductions, 1, 'Expected 1 privilege reduction (Write Global -> Local)');
+
+  const deleteEsc = diff.rolePrivilegeDrifts.find((d) => d.verb === 'Delete');
+  assert.ok(deleteEsc, 'Expected Delete drift entry');
+  assert.equal(deleteEsc.direction, 'escalated');
+  assert.equal(deleteEsc.isCriticalDeleteEscalation, true);
+
+  const prMd = formatPrCommentMarkdown(diff);
+  assert.ok(prMd.includes('Security Role Privilege Drift'));
+  assert.ok(prMd.includes('ESCALATED (GLOBAL DELETE)'));
+  assert.ok(prMd.includes('TIGHTENED'));
+});
+
+test('v1.5.1: Marketplace & OIDC Distribution Readiness checks action.yml, publish-packages.yml, nuspec, and VS Code manifest', () => {
+  const actionYml = fs.readFileSync(path.join(ROOT, 'action.yml'), 'utf8');
+  assert.ok(actionYml.includes('branding:'));
+  assert.ok(actionYml.includes('upload-sarif:'));
+
+  const publishYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'publish-packages.yml'), 'utf8');
+  assert.ok(publishYml.includes('id-token: write'));
+  assert.ok(publishYml.includes('NuGet/login@v1'));
+  assert.ok(publishYml.includes('user: Chamara'));
+  assert.ok(publishYml.includes('--oidc'));
+  assert.ok(publishYml.includes('--provenance'));
+
+  const nuspec = fs.readFileSync(
+    path.join(ROOT, 'integrations', 'xrmtoolbox', 'DataverseSolutionAtlas.XrmToolBox.nuspec'),
+    'utf8'
+  );
+  assert.ok(nuspec.includes('<owners>Chamara</owners>'));
+  assert.ok(nuspec.includes('<icon>images\\icon.png</icon>'));
+  assert.ok(nuspec.includes('<iconUrl>https://raw.githubusercontent.com/'));
+  assert.ok(nuspec.includes('<readme>docs\\README.md</readme>'));
+  assert.ok(nuspec.includes('<group targetFramework=".NETFramework4.8">'));
+
+  const vsPkg = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'integrations', 'vscode-extension', 'package.json'), 'utf8')
+  );
+  assert.equal(vsPkg.publisher, 'ChamaraIresh');
+  assert.equal(vsPkg.icon, 'icon.png');
+  assert.ok(fs.existsSync(path.join(ROOT, 'integrations', 'vscode-extension', 'icon.png')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'integrations', 'vscode-extension', '.vscodeignore')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'integrations', 'vscode-extension', 'LICENSE')));
+});

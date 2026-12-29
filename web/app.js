@@ -939,7 +939,14 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
         `- **Layer Transition:** \`${diff.managedTransition}\``,
         `- **Components:** +${diff.counts.addedNodes} added / −${diff.counts.removedNodes} removed`,
         `- **ALM Risks:** +${diff.counts.newRisks} new / −${diff.counts.resolvedRisks} resolved`,
+        `- **Security Role Privilege Drift:** +${diff.counts.privilegeEscalations || 0} escalated / −${diff.counts.privilegeReductions || 0} tightened`,
       ];
+      if (diff.rolePrivilegeDrifts?.length) {
+        lines.push('', '### Security Role Privilege Drift');
+        diff.rolePrivilegeDrifts.slice(0, 25).forEach((d) =>
+          lines.push(`- [${d.direction.toUpperCase()}] \`${d.roleName}\` · \`${d.table}.${d.verb}\`: ${d.fromLevel} → ${d.toLevel}`)
+        );
+      }
       if (diff.newRisks.length) {
         lines.push('', '### New Risks');
         diff.newRisks.forEach((r) => lines.push(`- [${r.severity.toUpperCase()}] \`${r.ruleId}\` — ${r.title} (\`${r.receipt.file}:${r.receipt.line}\`)`));
@@ -966,10 +973,21 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
         <div class="stat-card"><strong>+${diff.counts.addedNodes} / −${diff.counts.removedNodes}</strong><span>Components</span></div>
         <div class="stat-card"><strong style="color:var(--critical)">+${diff.counts.newRisks}</strong><span>New Risks</span></div>
         <div class="stat-card"><strong style="color:var(--ok)">−${diff.counts.resolvedRisks}</strong><span>Resolved Risks</span></div>
+        <div class="stat-card"><strong>+${diff.counts.privilegeEscalations || 0} / −${diff.counts.privilegeReductions || 0}</strong><span>Role Priv Drift</span></div>
         <div class="stat-card"><strong>${escapeHtml(transLabel)}</strong><span>Layer Transition</span></div>
       `;
 
       const blocks = [];
+      for (const d of diff.rolePrivilegeDrifts || []) {
+        const isEsc = d.direction === 'escalated';
+        blocks.push(`<article class="risk-card ${isEsc ? 'sev-critical' : ''}" style="${isEsc ? '' : 'border-left-color:var(--ok)'}">
+          <div class="risk-card-top">
+            <span class="sev-tag ${isEsc ? 'critical' : ''}" style="${isEsc ? '' : 'color:var(--ok)'}">${isEsc ? (d.isCriticalDeleteEscalation ? 'PRIVILEGE ESCALATION · GLOBAL DELETE' : 'PRIVILEGE ESCALATION') : 'PRIVILEGE TIGHTENED'}</span>
+            <code>${escapeHtml(d.table)}.${escapeHtml(d.verb)}</code>
+          </div>
+          <h3>${escapeHtml(d.roleName)}: ${escapeHtml(d.fromLevel)} → ${escapeHtml(d.toLevel)}</h3>
+        </article>`);
+      }
       for (const r of diff.newRisks) {
         blocks.push(`<article class="risk-card sev-critical">
           <div class="risk-card-top"><span class="sev-tag critical">NEW RISK · ${escapeHtml(r.severity)}</span><code>${escapeHtml(r.ruleId)}</code></div>
@@ -1111,6 +1129,15 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       hardened.solution.version = '1.5.0.0';
       hardened.solution.managed = true;
       hardened.risks = hardened.risks.filter((r) => r.severity !== 'critical');
+      for (const n of hardened.nodes) {
+        if (n.type === 'security_role' && Array.isArray(n.metadata?.privileges)) {
+          for (const p of n.metadata.privileges) {
+            if (p.verb === 'Delete' && String(p.level).toLowerCase() === 'global') {
+              p.level = 'Basic';
+            }
+          }
+        }
+      }
       hardened.stats.riskSummary.critical = 0;
       hardened.stats.riskSummary.total = hardened.risks.length;
       hardened.stats.riskSummary.almReadinessScore = Math.min(100, Math.max(45, state.atlas.stats.riskSummary.almReadinessScore + 65));
