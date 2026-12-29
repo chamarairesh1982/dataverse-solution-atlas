@@ -1711,8 +1711,8 @@ test('v1.5.1: Marketplace & OIDC Distribution Readiness checks action.yml, publi
     'utf8'
   );
   assert.ok(nuspec.includes('<owners>Chamara</owners>'));
-  assert.ok(nuspec.includes('<icon>images\\icon.png</icon>'));
-  assert.ok(nuspec.includes('<iconUrl>https://raw.githubusercontent.com/'));
+  assert.ok(!nuspec.includes('<icon>'), 'Must NOT use embedded <icon> — NuGet rewrites iconUrl to application/octet-stream which XrmToolBox rejects');
+  assert.ok(nuspec.includes('<iconUrl>https://dataverse-solution-atlas.web.app/icon-128.png</iconUrl>'));
   assert.ok(nuspec.includes('<readme>docs\\README.md</readme>'));
   assert.ok(nuspec.includes('<group targetFramework=".NETFramework4.8">'));
 

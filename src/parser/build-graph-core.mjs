@@ -117,7 +117,7 @@ export function assembleAtlasFromParsed(parsed) {
 
   return {
     schemaVersion: 5,
-    generator: 'dataverse-solution-atlas/1.5.1',
+    generator: 'dataverse-solution-atlas/1.5.2',
     solution: parsed.solutionMeta,
     stats: {
       sourceFilesScanned: parsed.fileCount,

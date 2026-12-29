@@ -47,7 +47,7 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Dataverse Solution Atlas CLI (v1.5.1)
+  console.log(`Dataverse Solution Atlas CLI (v1.5.2)
 
 Usage:
   node src/cli.mjs build      [--source ./MySolution.zip|./solA,./solB.zip] [--config ./dataverse-atlas.config.json] [--out ./data]
