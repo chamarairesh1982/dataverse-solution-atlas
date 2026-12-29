@@ -48,11 +48,13 @@ const BROWSER_MODULES = [
   'xml-utils.mjs',
   'parse-solution-core.mjs',
   'risk-auditor.mjs',
+  'architecture-advisor.mjs',
   'build-graph-core.mjs',
   'diff-atlas.mjs',
   'zip-reader.mjs',
   'report-export.mjs',
   'fix-recipes.mjs',
+  'html-report.mjs',
   'merge-atlases.mjs',
 ];
 for (const mod of BROWSER_MODULES) {

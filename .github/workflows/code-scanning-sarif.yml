@@ -1,0 +1,47 @@
+name: Dataverse ALM Code Scanning (SARIF)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  dataverse-sarif-scan:
+    name: Dataverse Solution Atlas SARIF Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build Atlas & Generate OASIS SARIF 2.1.0 + Executive HTML Report
+        run: |
+          mkdir -p sarif-out
+          node src/cli.mjs build --source ./sample-solution --out ./sarif-out
+          node src/cli.mjs report --atlas ./sarif-out/atlas.json --format sarif --out ./sarif-out/dataverse-atlas.sarif
+          node src/cli.mjs report --atlas ./sarif-out/atlas.json --format html --out ./sarif-out/executive-report.html
+
+      - name: Upload Executive HTML Report Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dataverse-executive-report
+          path: |
+            sarif-out/executive-report.html
+            sarif-out/dataverse-atlas.sarif
+
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: sarif-out/dataverse-atlas.sarif
+          category: dataverse-solution-atlas

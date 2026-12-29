@@ -8,6 +8,14 @@ import { extractZipTextFiles } from './lib/zip-reader.mjs';
 import { buildSolutionAtlasFromFiles } from './lib/build-graph-core.mjs';
 import { diffAtlases } from './lib/diff-atlas.mjs';
 import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from './lib/report-export.mjs';
+import { exportExecutiveHtmlReport } from './lib/html-report.mjs';
+import {
+  computeHealthScore,
+  formatSolutionSplitMarkdown,
+  formatWhatIfMarkdown,
+  recommendSolutionSplit,
+  simulateWhatIfChange,
+} from './lib/architecture-advisor.mjs';
 import { buildFixRecipe } from './lib/fix-recipes.mjs';
 import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
 
@@ -62,6 +70,11 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     roleFilter: 'all',
     roleTableQuery: '',
     roleGlobalDeleteOnly: false,
+    whatIfIds: new Set(),
+    whatIfSimulation: null,
+    cmdOpen: false,
+    cmdIndex: 0,
+    cmdItems: [],
     expandedLanes: new Set(),
     lastDiff: null,
     viewBox: { x: -30, y: -20, w: 1320, h: 740 },
@@ -811,10 +824,186 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     });
   }
 
+  function renderArchitecture() {
+    if (!state.atlas || !$('#arch-health-cards')) return;
+    const health = computeHealthScore(state.atlas);
+    const split = recommendSolutionSplit(state.atlas);
+    state.lastHealth = health;
+    state.lastSplit = split;
+
+    const scoreColor = health.score >= 85 ? 'var(--ok)' : health.score >= 60 ? 'var(--high)' : 'var(--critical)';
+    $('#arch-health-cards').innerHTML = `
+      <div class="stat-card"><strong style="color:${scoreColor}">${health.score}/100 (${escapeHtml(health.letterGrade)})</strong><span>Architecture Health</span></div>
+      <div class="stat-card"><strong>${health.almReadinessScore}/100</strong><span>ALM Readiness</span></div>
+      <div class="stat-card"><strong style="color:${health.cycleCount > 0 ? 'var(--critical)' : 'var(--ok)'}">${health.cycleCount}</strong><span>Circular Dependencies</span></div>
+      <div class="stat-card"><strong>${split.upwardViolationCount}</strong><span>Upward Layer Couplings</span></div>
+      <div class="stat-card"><strong>${split.recommendedDeploymentOrder.length} Layers</strong><span>Recommended Split</span></div>
+    `;
+    if ($('#arch-subtitle')) {
+      $('#arch-subtitle').textContent = `Formula: ${health.formula} · Recommended Managed Order: ${split.recommendedDeploymentOrder.join(' → ') || 'Single Solution'}`;
+    }
+
+    const cycEl = $('#arch-cycles');
+    if (split.circularDependencies.cycleCount === 0) {
+      cycEl.innerHTML = '<article class="risk-card" style="border-left-color:var(--ok)"><strong>No circular dependencies detected</strong> — component graph is acyclic.</article>';
+    } else {
+      cycEl.innerHTML = split.circularDependencies.cycles
+        .map(
+          (c) => `<article class="risk-card sev-critical">
+            <div class="risk-card-top">
+              <span class="sev-tag critical">${c.kind === 'self_loop' ? 'SELF-LOOP' : `CYCLE · ${c.size} NODES`}</span>
+              <code>${escapeHtml(c.relations.join(' → '))}</code>
+            </div>
+            <h3>${escapeHtml(c.summary)}</h3>
+            <div class="layer-card-pills">
+              ${c.nodes.map((n) => `<button type="button" class="layer-comp-pill arch-jump" data-id="${escapeHtml(n.id)}">${escapeHtml(n.displayName)} (${escapeHtml(n.type)})</button>`).join('')}
+            </div>
+          </article>`
+        )
+        .join('');
+    }
+
+    const layersEl = $('#arch-split-layers');
+    layersEl.innerHTML = split.layers
+      .filter((l) => l.componentCount > 0)
+      .map(
+        (l) => `<article class="layer-card">
+          <div class="risk-card-top">
+            <strong>${escapeHtml(l.title)}</strong>
+            <span class="count-chip">${l.componentCount}</span>
+          </div>
+          <p class="muted" style="font-size:0.78rem;margin:0.35rem 0;"><code>${escapeHtml(l.suggestedSolutionName)}</code> — ${escapeHtml(l.description)}</p>
+          <div class="layer-card-pills">
+            ${l.components
+              .slice(0, 14)
+              .map((c) => `<button type="button" class="layer-comp-pill arch-jump" data-id="${escapeHtml(c.id)}">${escapeHtml(cleanDisplayName(c.displayName))}</button>`)
+              .join('')}
+            ${l.components.length > 14 ? `<span class="muted" style="font-size:0.74rem;align-self:center">+${l.components.length - 14} more</span>` : ''}
+          </div>
+        </article>`
+      )
+      .join('');
+
+    const upEl = $('#arch-upward-list');
+    if (split.upwardViolationCount === 0) {
+      upEl.innerHTML = '<article class="risk-card" style="border-left-color:var(--ok)"><strong>Clean Layer Boundaries</strong> — zero lower-layer components depend on higher presentation/automation layers.</article>';
+    } else {
+      upEl.innerHTML = split.upwardViolations
+        .slice(0, 20)
+        .map(
+          (v) => `<article class="risk-card sev-high">
+            <div class="risk-card-top">
+              <span class="sev-tag high">UPWARD COUPLING</span>
+              <code>${escapeHtml(v.relation)}</code>
+            </div>
+            <h3>${escapeHtml(v.fromName)} → ${escapeHtml(v.toName)}</h3>
+            <p class="muted" style="margin:0.25rem 0 0">${escapeHtml(v.guidance)}</p>
+          </article>`
+        )
+        .join('');
+    }
+
+    $$('#view-architecture .arch-jump').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchTab('graph');
+        selectComponent(btn.dataset.id);
+      });
+    });
+  }
+
+  function renderWhatIf() {
+    if (!state.atlas || !$('#whatif-targets')) return;
+    const ids = [...state.whatIfIds].filter((id) => state.nodesById.has(id));
+    state.whatIfIds = new Set(ids);
+    if ($('#whatif-tab-count')) $('#whatif-tab-count').textContent = String(ids.length);
+
+    const hasTargets = ids.length > 0;
+    if ($('#whatif-highlight-btn')) $('#whatif-highlight-btn').disabled = !hasTargets;
+    if ($('#whatif-copy-md-btn')) $('#whatif-copy-md-btn').disabled = !hasTargets;
+    if ($('#whatif-clear-btn')) $('#whatif-clear-btn').disabled = !hasTargets;
+
+    $('#whatif-targets').innerHTML = hasTargets
+      ? ids
+          .map((id) => {
+            const n = state.nodesById.get(id);
+            return `<span class="whatif-chip">${escapeHtml(cleanDisplayName(n.displayName))} <small class="muted">(${escapeHtml(n.type)})</small><button type="button" class="whatif-rm" data-id="${escapeHtml(id)}" aria-label="Remove">×</button></span>`;
+          })
+          .join('')
+      : '<p class="muted" style="margin:0">No targets selected yet. Search above or click <strong>+ What-If</strong> on any component dossier.</p>';
+
+    $$('#whatif-targets .whatif-rm').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.whatIfIds.delete(btn.dataset.id);
+        renderWhatIf();
+      });
+    });
+
+    const sim = simulateWhatIfChange(state.atlas, ids, state.blastDepth);
+    state.whatIfSimulation = sim;
+
+    $('#whatif-summary').innerHTML = hasTargets
+      ? `
+        <div class="stat-card"><strong>${sim.targets.length}</strong><span>Change Targets</span></div>
+        <div class="stat-card"><strong style="color:var(--high)">${sim.totalImpacted}</strong><span>Impacted Components</span></div>
+        <div class="stat-card"><strong>${sim.teamGroups.length}</strong><span>Teams to Notify</span></div>
+        <div class="stat-card"><strong style="color:${sim.relatedRisks.length ? 'var(--critical)' : 'var(--ok)'}">${sim.relatedRisks.length}</strong><span>Risks in Blast Zone</span></div>
+      `
+      : '';
+
+    $('#whatif-teams').innerHTML = !hasTargets
+      ? '<p class="muted">Add one or more components to generate a team-grouped sign-off checklist.</p>'
+      : sim.teamGroups.length === 0
+        ? '<article class="risk-card" style="border-left-color:var(--ok)"><strong>Zero downstream or upstream dependents found</strong> — safe to modify or deprecate independently.</article>'
+        : sim.teamGroups
+            .map(
+              (tg) => `<article class="risk-card" style="border-left-color:var(--accent)">
+                <div class="risk-card-top">
+                  <strong>${escapeHtml(tg.label)}</strong>
+                  <span class="count-chip">${tg.items.length} impacted</span>
+                </div>
+                <div class="layer-card-pills">
+                  ${tg.items
+                    .map(
+                      (it) =>
+                        `<button type="button" class="layer-comp-pill wi-jump" data-id="${escapeHtml(it.id)}" title="Hop ${it.depth} via ${escapeHtml(it.viaRelation)}">${escapeHtml(cleanDisplayName(it.displayName))} <small>(hop ${it.depth})</small></button>`
+                    )
+                    .join('')}
+                </div>
+              </article>`
+            )
+            .join('');
+
+    $('#whatif-teardown').innerHTML = !hasTargets
+      ? ''
+      : sim.safeTeardownOrder
+          .map(
+            (st) => `<article class="risk-card" style="border-left-color:var(--high)">
+              <div class="risk-card-top">
+                <span class="sev-tag medium">STEP ${st.step}</span>
+                <strong>${escapeHtml(st.phase)}</strong>
+              </div>
+              <p class="muted" style="margin:0.25rem 0 0.45rem;font-size:0.82rem">${escapeHtml(st.rationale)}</p>
+              <div class="layer-card-pills">
+                ${st.components.map((c) => `<button type="button" class="layer-comp-pill wi-jump" data-id="${escapeHtml(c.id)}">${escapeHtml(cleanDisplayName(c.displayName))}</button>`).join('')}
+              </div>
+            </article>`
+          )
+          .join('');
+
+    $$('#view-whatif .wi-jump').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchTab('graph');
+        selectComponent(btn.dataset.id);
+      });
+    });
+  }
+
   function renderAll() {
     renderTypeFilters();
     renderComponentList();
     renderGraph();
+    renderArchitecture();
+    renderWhatIf();
     renderRisks();
     renderRolesMatrix();
     renderDossier();
@@ -869,6 +1058,189 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
         await navigator.clipboard.writeText(node.urn);
         $('#d-copy-urn').textContent = 'Copied!';
         setTimeout(() => { $('#d-copy-urn').textContent = 'Copy URN'; }, 1200);
+      }
+    });
+
+    $('#d-add-whatif')?.addEventListener('click', () => {
+      if (!state.selectedId) return;
+      state.whatIfIds.add(state.selectedId);
+      renderWhatIf();
+      showToast(`Added "${cleanDisplayName(state.nodesById.get(state.selectedId)?.displayName || state.selectedId)}" to What-If Simulator`);
+    });
+
+    $('#alm-badge')?.addEventListener('click', () => switchTab('architecture'));
+
+    $('#copy-split-md-btn')?.addEventListener('click', async () => {
+      if (!state.lastSplit || !state.lastHealth || !navigator.clipboard) return;
+      await navigator.clipboard.writeText(formatSolutionSplitMarkdown(state.lastSplit, state.lastHealth));
+      showToast('Copied 4-Layer Solution Split Blueprint (Markdown)');
+    });
+
+    // What-If Simulator picker & actions
+    const wiInput = $('#whatif-search-input');
+    const wiSug = $('#whatif-suggestions');
+    wiInput?.addEventListener('input', () => {
+      const q = wiInput.value.trim().toLowerCase();
+      if (!q || !state.atlas) {
+        wiSug.hidden = true;
+        return;
+      }
+      const hits = state.atlas.nodes
+        .filter((n) => !state.whatIfIds.has(n.id) && (n.displayName.toLowerCase().includes(q) || n.id.toLowerCase().includes(q) || n.name.toLowerCase().includes(q)))
+        .slice(0, 12);
+      if (!hits.length) {
+        wiSug.hidden = true;
+        return;
+      }
+      wiSug.innerHTML = hits
+        .map((n) => `<button type="button" class="whatif-sug-item" data-id="${escapeHtml(n.id)}"><span>${escapeHtml(cleanDisplayName(n.displayName))}</span><code class="muted">${escapeHtml(n.type)}</code></button>`)
+        .join('');
+      wiSug.hidden = false;
+      $$('#whatif-suggestions .whatif-sug-item').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.whatIfIds.add(b.dataset.id);
+          wiInput.value = '';
+          wiSug.hidden = true;
+          renderWhatIf();
+        });
+      });
+    });
+
+    $('#whatif-highlight-btn')?.addEventListener('click', () => {
+      const firstId = [...state.whatIfIds][0];
+      if (!firstId) return;
+      state.blastMode = true;
+      $('#blast-mode').checked = true;
+      switchTab('graph');
+      selectComponent(firstId);
+      showToast(`Highlighting What-If impact (${state.whatIfSimulation?.totalImpacted || 0} impacted components)`);
+    });
+
+    $('#whatif-copy-md-btn')?.addEventListener('click', async () => {
+      if (!state.whatIfSimulation || !navigator.clipboard) return;
+      await navigator.clipboard.writeText(formatWhatIfMarkdown(state.whatIfSimulation));
+      showToast('Copied What-If CAB / Jira Impact Brief (Markdown)');
+    });
+
+    $('#whatif-clear-btn')?.addEventListener('click', () => {
+      state.whatIfIds.clear();
+      renderWhatIf();
+    });
+
+    // Global Command Palette (Ctrl+K / Cmd+K)
+    function buildCmdItems(query) {
+      const q = (query || '').trim().toLowerCase();
+      const actions = [
+        { kind: 'Action', title: 'Open Architecture Health & Solution Split Planner', run: () => switchTab('architecture') },
+        { kind: 'Action', title: 'Open What-If Change & Deprecation Simulator', run: () => switchTab('whatif') },
+        { kind: 'Action', title: 'Export Self-Contained HTML Executive Report (.html)', run: () => $('#menu-export-html')?.click() },
+        { kind: 'Action', title: 'Export High-Res Architecture Diagram (.png)', run: () => $('#menu-export-png')?.click() },
+        { kind: 'Action', title: 'Export Architecture Diagram (.svg)', run: () => $('#menu-export-svg')?.click() },
+        { kind: 'Action', title: 'Open Security Role Privilege Matrix', run: () => switchTab('roles') },
+        { kind: 'Action', title: 'Load Demo: Risky Unmanaged Hotfix Diff', run: () => $('#demo-risky-diff-btn')?.click() },
+        { kind: 'Action', title: 'Load Demo: Clean Managed Release (Grade A+)', run: () => $('#demo-clean-managed-btn')?.click() },
+        { kind: 'Action', title: 'Toggle Dark / Light Engineering Theme', run: () => $('#theme-toggle')?.click() },
+      ];
+
+      const items = [];
+      for (const act of actions) {
+        if (!q || act.title.toLowerCase().includes(q) || act.kind.toLowerCase().includes(q)) items.push(act);
+      }
+      if (state.atlas) {
+        for (const n of state.atlas.nodes) {
+          const label = cleanDisplayName(n.displayName);
+          if (!q || label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q) || n.type.toLowerCase().includes(q)) {
+            items.push({
+              kind: n.type,
+              title: `${label} (${n.id})`,
+              run: () => {
+                switchTab('graph');
+                selectComponent(n.id);
+              },
+            });
+          }
+          if (items.length >= 26) break;
+        }
+        for (const r of state.atlas.risks || []) {
+          if (items.length >= 34) break;
+          if (!q || r.ruleId.toLowerCase().includes(q) || r.title.toLowerCase().includes(q)) {
+            items.push({
+              kind: `Risk · ${r.severity}`,
+              title: `${r.ruleId}: ${r.title}`,
+              run: () => {
+                switchTab('risks');
+                state.riskQuery = r.ruleId;
+                if ($('#risk-search')) $('#risk-search').value = r.ruleId;
+                renderRisks();
+              },
+            });
+          }
+        }
+      }
+      return items.slice(0, 24);
+    }
+
+    function renderCmdPalette() {
+      const list = $('#cmd-results');
+      if (!list) return;
+      state.cmdItems = buildCmdItems($('#cmd-input')?.value || '');
+      state.cmdIndex = Math.min(state.cmdIndex, Math.max(0, state.cmdItems.length - 1));
+      list.innerHTML = state.cmdItems.length
+        ? state.cmdItems
+            .map(
+              (it, idx) =>
+                `<li class="cmd-item ${idx === state.cmdIndex ? 'active' : ''}" data-idx="${idx}" role="option"><span>${escapeHtml(it.title)}</span><span class="cmd-item-kind">${escapeHtml(it.kind)}</span></li>`
+            )
+            .join('')
+        : '<li class="cmd-item muted">No matching components, risks, or commands.</li>';
+      $$('#cmd-results .cmd-item[data-idx]').forEach((li) => {
+        li.addEventListener('click', () => {
+          const item = state.cmdItems[Number(li.dataset.idx)];
+          closeCmdPalette();
+          item?.run();
+        });
+      });
+    }
+
+    function openCmdPalette() {
+      state.cmdOpen = true;
+      state.cmdIndex = 0;
+      $('#cmd-palette').hidden = false;
+      $('#cmd-input').value = '';
+      renderCmdPalette();
+      $('#cmd-input').focus();
+    }
+
+    function closeCmdPalette() {
+      state.cmdOpen = false;
+      if ($('#cmd-palette')) $('#cmd-palette').hidden = true;
+    }
+
+    $('#cmd-k-btn')?.addEventListener('click', () => openCmdPalette());
+    $('#cmd-palette')?.addEventListener('click', (ev) => {
+      if (ev.target === $('#cmd-palette')) closeCmdPalette();
+    });
+    $('#cmd-input')?.addEventListener('input', () => {
+      state.cmdIndex = 0;
+      renderCmdPalette();
+    });
+    $('#cmd-input')?.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        state.cmdIndex = Math.min(state.cmdItems.length - 1, state.cmdIndex + 1);
+        renderCmdPalette();
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        state.cmdIndex = Math.max(0, state.cmdIndex - 1);
+        renderCmdPalette();
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        const item = state.cmdItems[state.cmdIndex];
+        closeCmdPalette();
+        item?.run();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeCmdPalette();
       }
     });
 
@@ -1076,6 +1448,91 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       }
     });
 
+    // 1-Click Demo Scenario: Risky Unmanaged Hotfix Diff
+    $('#demo-risky-diff-btn')?.addEventListener('click', () => {
+      if (!state.atlas) return;
+      const hotfix = structuredClone(state.atlas);
+      hotfix.solution.version = '1.6.1.99';
+      hotfix.solution.managed = false;
+      hotfix.risks.unshift(
+        {
+          id: 'risk-demo-dom',
+          ruleId: 'UNSUPPORTED_DOM_MANIPULATION',
+          title: 'Unsupported DOM manipulation in form script (window.parent.document)',
+          severity: 'high',
+          category: 'maintainability',
+          componentId: 'web_resource:contoso_opportunity_main_js',
+          summary: 'Hotfix script accesses window.parent.document directly, which breaks across Unified Interface wave updates.',
+          remediation: 'Use supported formContext.getControl() Client API instead.',
+          receipt: { file: 'WebResources/contoso_opportunity_main.js', line: 42, excerpt: 'window.parent.document.getElementById("header_crmFormSelector")', evidenceType: 'static_ref' },
+        },
+        {
+          id: 'risk-demo-retmult',
+          ruleId: 'SYNC_PLUGIN_ON_RETRIEVE_MULTIPLE',
+          title: 'Synchronous plugin step registered on RetrieveMultiple (opportunity)',
+          severity: 'critical',
+          category: 'performance',
+          componentId: 'plugin_step:hotfix-retrievemultiple',
+          summary: 'Runs synchronously on every view, subgrid, and OData list query against opportunity.',
+          remediation: 'Enforce visibility with Security Roles or Column Security Profiles.',
+          receipt: { file: 'SdkMessageProcessingSteps/HotfixRetrieveMultiple.xml', line: 12, excerpt: '<SdkMessageName>RetrieveMultiple</SdkMessageName>', evidenceType: 'declared' },
+        }
+      );
+      for (const n of hotfix.nodes) {
+        if (n.type === 'security_role' && Array.isArray(n.metadata?.privileges)) {
+          n.metadata.privileges.push({ name: 'prvDeleteaccount', verb: 'Delete', table: 'account', level: 'Global' });
+          break;
+        }
+      }
+      hotfix.stats.riskSummary.critical += 1;
+      hotfix.stats.riskSummary.high += 1;
+      hotfix.stats.riskSummary.total = hotfix.risks.length;
+      hotfix.stats.riskSummary.almReadinessScore = Math.max(0, state.atlas.stats.riskSummary.almReadinessScore - 28);
+      hotfix.stats.healthScore = computeHealthScore(hotfix);
+      switchTab('diff');
+      renderDiffResult(diffAtlases(state.atlas, hotfix));
+      showToast('Loaded Risky Unmanaged Hotfix Diff scenario (privilege escalation + new critical risks)');
+    });
+
+    // 1-Click Demo Scenario: Clean Managed Release (Grade A+)
+    $('#demo-clean-managed-btn')?.addEventListener('click', () => {
+      const cleanFiles = new Map([
+        [
+          'Other/Solution.xml',
+          `<ImportExportXml><SolutionManifest><UniqueName>ContosoCleanManaged</UniqueName><LocalizedNames><LocalizedName description="Contoso Clean Managed Release" /></LocalizedNames><Version>2.0.0.0</Version><Managed>1</Managed><Publisher><UniqueName>contoso</UniqueName><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>`,
+        ],
+        [
+          'Entities/contoso_order/Entity.xml',
+          `<Entity><Name>contoso_order</Name><EntityInfo><entity Name="contoso_order"><attributes><attribute PhysicalName="contoso_totalamount"><Type>money</Type></attribute><attribute PhysicalName="contoso_status"><Type>picklist</Type></attribute></attributes></entity></EntityInfo></Entity>`,
+        ],
+        [
+          'environmentvariabledefinitions/contoso_ApiEndpoint/environmentvariabledefinition.xml',
+          `<environmentvariabledefinition schemaname="contoso_ApiEndpoint"><displayname default="Order API Endpoint" /><defaultvalue>https://api.contoso.example</defaultvalue></environmentvariabledefinition>`,
+        ],
+        [
+          'connectionreferences/contoso_dataverse/connectionreference.xml',
+          `<connectionreference connectionreferencelogicalname="contoso_dataverse"><connectionreferencedisplayname>Dataverse Connection</connectionreferencedisplayname></connectionreference>`,
+        ],
+        [
+          'SdkMessageProcessingSteps/ContosoOrderValidate.xml',
+          `<SdkMessageProcessingStep Name="ContosoOrderValidate"><PluginTypeName>Contoso.Orders.OrderValidator</PluginTypeName><PrimaryEntity>contoso_order</PrimaryEntity><SdkMessageName>Update</SdkMessageName><Stage>20</Stage><Mode>1</Mode><StateCode>0</StateCode><AsyncAutoDelete>1</AsyncAutoDelete><FilteringAttributes>contoso_totalamount</FilteringAttributes></SdkMessageProcessingStep>`,
+        ],
+        [
+          'WebResources/contoso_order_form.js',
+          `function onLoad(executionContext) { const formContext = executionContext.getFormContext(); formContext.getAttribute("contoso_totalamount")?.setRequiredLevel("required"); }`,
+        ],
+        [
+          'Roles/OrderClerk.xml',
+          `<Role name="Contoso Order Clerk"><RolePrivileges><RolePrivilege name="prvReadcontoso_order" level="Local" /><RolePrivilege name="prvWritecontoso_order" level="Basic" /><RolePrivilege name="prvDeletecontoso_order" level="Basic" /></RolePrivileges></Role>`,
+        ],
+      ]);
+      const cleanAtlas = buildSolutionAtlasFromFiles(cleanFiles, 'ContosoCleanManaged');
+      applyAtlas(cleanAtlas, 'Demo: Clean Managed Release (100/100 Grade A+)');
+      switchTab('architecture');
+      $('#reset-sample-btn').hidden = false;
+      showToast('Loaded Clean Managed Release (Health 100/100 · Grade A+)');
+    });
+
     $('#load-folder-btn').addEventListener('click', () => $('#load-folder-input').click());
     $('#load-folder-input').addEventListener('change', async (ev) => {
       const fileList = [...(ev.target.files || [])];
@@ -1239,6 +1696,105 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     $('#menu-export-sarif')?.addEventListener('click', () => $('#export-sarif-btn')?.click());
     $('#menu-print-cab')?.addEventListener('click', () => window.print());
 
+    function exportHtmlExecutive() {
+      if (!state.atlas) return;
+      const html = exportExecutiveHtmlReport(state.atlas, state.lastDiff);
+      triggerDownload(
+        `${state.atlas.solution.uniqueName || 'solution'}-executive-report.html`,
+        html,
+        'text/html;charset=utf-8'
+      );
+      showToast('Downloaded Self-Contained Offline HTML Executive Report');
+    }
+    $('#menu-export-html')?.addEventListener('click', exportHtmlExecutive);
+    $('#arch-export-html-btn')?.addEventListener('click', exportHtmlExecutive);
+
+    function buildStandaloneGraphSvgString() {
+      const svg = $('#graph-svg');
+      if (!svg) return null;
+      const clone = svg.cloneNode(true);
+      const cs = getComputedStyle(document.documentElement);
+      const bg = cs.getPropertyValue('--bg').trim() || '#0b1120';
+      const elev = cs.getPropertyValue('--bg-elev').trim() || '#111b2e';
+      const card = cs.getPropertyValue('--bg-card').trim() || '#17233a';
+      const ink = cs.getPropertyValue('--ink').trim() || '#e2e8f0';
+      const muted = cs.getPropertyValue('--muted').trim() || '#94a3b8';
+      const border = cs.getPropertyValue('--border').trim() || '#243554';
+      const borderStrong = cs.getPropertyValue('--border-strong').trim() || '#334e7b';
+      const accent = cs.getPropertyValue('--accent').trim() || '#38bdf8';
+      const high = cs.getPropertyValue('--high').trim() || '#fbbf24';
+      const crit = cs.getPropertyValue('--critical').trim() || '#fb7185';
+      const w = Math.max(1280, Math.round(state.layoutBounds.w + 48));
+      const h = Math.max(680, Math.round(state.layoutBounds.h + 40));
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', String(w));
+      clone.setAttribute('height', String(h));
+      clone.setAttribute('viewBox', `-24 -18 ${w} ${h}`);
+      const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      styleEl.textContent = `
+        text { font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+        .lane-title { fill: ${muted}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+        .lane-bg { fill: ${elev}; fill-opacity: 0.45; stroke: ${border}; stroke-dasharray: 4 4; }
+        .edge-path { fill: none; stroke: ${borderStrong}; stroke-width: 1.6; }
+        .edge-path.static_ref { stroke-dasharray: 5 4; stroke: ${high}; }
+        .edge-path.highlighted { stroke: ${accent}; stroke-width: 2.5; }
+        .node-rect { fill: ${card}; stroke: ${borderStrong}; stroke-width: 1.4; rx: 8; }
+        .node-group.selected .node-rect { stroke: ${accent}; stroke-width: 2.6; }
+        .node-group.impacted .node-rect { stroke: ${high}; stroke-width: 2; }
+        .node-title { fill: ${ink}; font-size: 12px; font-weight: 600; }
+        .node-sub { fill: ${muted}; font-size: 10px; }
+        .risk-dot { fill: ${crit}; }
+      `;
+      const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bgRect.setAttribute('x', '-24');
+      bgRect.setAttribute('y', '-18');
+      bgRect.setAttribute('width', String(w));
+      bgRect.setAttribute('height', String(h));
+      bgRect.setAttribute('fill', bg);
+      clone.insertBefore(bgRect, clone.firstChild);
+      clone.insertBefore(styleEl, clone.firstChild);
+      return { svgText: new XMLSerializer().serializeToString(clone), width: w, height: h };
+    }
+
+    $('#menu-export-svg')?.addEventListener('click', () => {
+      const res = buildStandaloneGraphSvgString();
+      if (!res) return;
+      triggerDownload(
+        `${state.atlas?.solution?.uniqueName || 'solution'}-architecture.svg`,
+        res.svgText,
+        'image/svg+xml;charset=utf-8'
+      );
+      showToast('Downloaded Vector SVG Architecture Diagram');
+    });
+
+    $('#menu-export-png')?.addEventListener('click', () => {
+      const res = buildStandaloneGraphSvgString();
+      if (!res) return;
+      const scale = 2;
+      const blob = new Blob([res.svgText], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = res.width * scale;
+        canvas.height = res.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) return;
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(pngBlob);
+          a.download = `${state.atlas?.solution?.uniqueName || 'solution'}-architecture.png`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          showToast('Downloaded High-Res 2x PNG Architecture Diagram');
+        }, 'image/png');
+      };
+      img.src = url;
+    });
+
     $('#risk-search')?.addEventListener('input', (ev) => {
       state.riskQuery = ev.target.value;
       renderRisks();
@@ -1357,8 +1913,15 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
       $('#theme-toggle').textContent = next === 'light' ? '☾ Dark' : '☀ Light';
     });
 
-    // Keyboard shortcuts
+    // Keyboard shortcuts (including Ctrl+K / Cmd+K Command Palette)
     window.addEventListener('keydown', (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        if (state.cmdOpen) closeCmdPalette();
+        else openCmdPalette();
+        return;
+      }
+      if (state.cmdOpen) return;
       const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
       if (ev.key === '/' && !inInput) {
         ev.preventDefault();
@@ -1381,6 +1944,12 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     state.nodesById = new Map(atlas.nodes.map((n) => [n.id, n]));
     state.selectedId = null;
     state.blastMode = false;
+    state.whatIfIds.clear();
+    state.whatIfSimulation = null;
+    state.lastDiff = null;
+    if ($('#diff-summary')) $('#diff-summary').innerHTML = '';
+    if ($('#diff-details')) $('#diff-details').innerHTML = '<p class="muted">Compare the currently loaded solution against another <code>.zip</code> or <code>atlas.json</code>, or click <strong>Preview Hardened v1.5 Diff</strong>.</p>';
+    if ($('#copy-pr-md')) $('#copy-pr-md').hidden = true;
     state.expandedLanes.clear();
     state.riskQuery = '';
     state.groupRisksByRule = atlas.risks.length > 15;
@@ -1393,9 +1962,11 @@ import { mergeSolutionAtlases } from './lib/merge-atlases.mjs';
     $('#sol-subtitle').textContent = sourceNote ? `${baseSub} · ${sourceNote}` : baseSub;
 
     const alm = atlas.stats.riskSummary;
+    const health = atlas.stats.healthScore || computeHealthScore(atlas);
     const almEl = $('#alm-badge');
-    almEl.textContent = `ALM ${alm.almReadinessScore}/100 · ${alm.grade}`;
-    almEl.className = 'alm-pill ' + (alm.almReadinessScore >= 85 ? 'sev-ok' : alm.almReadinessScore >= 60 ? 'sev-high' : 'sev-critical');
+    almEl.textContent = `Health ${health.score}/100 · ${health.letterGrade}`;
+    almEl.title = `Architecture Health: ${health.score}/100 (Grade ${health.letterGrade}) · ALM Readiness: ${alm.almReadinessScore}/100 · Cycles: ${health.cycleCount} — Click to open Architecture Advisor`;
+    almEl.className = 'alm-pill ' + (health.score >= 85 ? 'sev-ok' : health.score >= 60 ? 'sev-high' : 'sev-critical');
     $('#risk-tab-count').textContent = String(alm.total);
 
     const footerEl = $('#scope-footer');

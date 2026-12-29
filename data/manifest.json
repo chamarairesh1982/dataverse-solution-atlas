@@ -4,8 +4,8 @@
   "solutionVersion": "1.4.2.0",
   "atlas": {
     "file": "atlas.json",
-    "bytes": 131773,
-    "sha256": "b2ae7e99beb42206266c0effa2388a84709351208bf9f0dccc132fbd08d9293c"
+    "bytes": 132310,
+    "sha256": "6e4beb3fecbd103b512308a4d30fa1011c15a49266d632a39e8f9f86aa9768bd"
   },
   "stats": {
     "sourceFilesScanned": 27,
@@ -44,6 +44,21 @@
       "almReadinessScore": 0,
       "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",
       "grade": "Blocked for Prod ALM"
+    },
+    "healthScore": {
+      "score": 0,
+      "letterGrade": "F",
+      "statusLabel": "High Risk",
+      "almReadinessScore": 0,
+      "cyclePenalty": 8,
+      "cycleCount": 2,
+      "breakdown": {
+        "critical": 6,
+        "high": 11,
+        "medium": 6,
+        "cycles": 2
+      },
+      "formula": "max(0, ALM(0) - min(16, cycles(2) * 4))"
     }
   }
 }

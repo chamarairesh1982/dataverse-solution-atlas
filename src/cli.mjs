@@ -19,6 +19,14 @@ import {
 import { mergeSolutionAtlases } from './parser/merge-atlases.mjs';
 import { diffAtlases } from './parser/diff-atlas.mjs';
 import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from './parser/report-export.mjs';
+import { exportExecutiveHtmlReport } from './parser/html-report.mjs';
+import {
+  computeHealthScore,
+  formatSolutionSplitMarkdown,
+  formatWhatIfMarkdown,
+  recommendSolutionSplit,
+  simulateWhatIfChange,
+} from './parser/architecture-advisor.mjs';
 import { fetchLiveDataverseSolution } from './live/fetch-dataverse.mjs';
 import { createAtlasEngine, loadAtlasFile } from './engine.mjs';
 import { startStdioServer } from './mcp-server.mjs';
@@ -47,13 +55,15 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Dataverse Solution Atlas CLI (v1.5.2)
+  console.log(`Dataverse Solution Atlas CLI (v1.6.0)
 
 Usage:
   node src/cli.mjs build      [--source ./MySolution.zip|./solA,./solB.zip] [--config ./dataverse-atlas.config.json] [--out ./data]
   node src/cli.mjs fetch-live --env https://<org>.crm4.dynamics.com --solution <UniqueName> [--use-az-cli] [--out ./data]
   node src/cli.mjs audit      [--atlas ./data/atlas.json] [--fail-on critical|high|medium]
-  node src/cli.mjs report     [--atlas ./data/atlas.json] [--format md|csv|sarif]
+  node src/cli.mjs report     [--atlas ./data/atlas.json] [--format md|csv|sarif|html] [--out ./report.html]
+  node src/cli.mjs advisor    [--atlas ./data/atlas.json] [--format json|md]
+  node src/cli.mjs whatif     [--atlas ./data/atlas.json] --components id1,id2 [--depth 3] [--format json|md]
   node src/cli.mjs fix        [--atlas ./data/atlas.json] [--rule RULE_ID]
   node src/cli.mjs diff       --base <v1-atlas.json> --target <v2-atlas.json> [--fail-on-new-risk]
   node src/cli.mjs impact     [--atlas ./data/atlas.json] --component <id|name> [--depth 3]
@@ -140,9 +150,42 @@ try {
   } else if (cmd === 'report') {
     const atlas = loadAtlasFile(flags.atlas || defaultAtlas);
     const fmt = String(flags.format || 'md').toLowerCase();
-    if (fmt === 'csv') console.log(exportAuditCsv(atlas));
-    else if (fmt === 'sarif') console.log(exportAuditSarif(atlas));
-    else console.log(exportAuditMarkdown(atlas));
+    let output;
+    if (fmt === 'csv') output = exportAuditCsv(atlas);
+    else if (fmt === 'sarif') output = exportAuditSarif(atlas);
+    else if (fmt === 'html') output = exportExecutiveHtmlReport(atlas);
+    else output = exportAuditMarkdown(atlas);
+    if (flags.out) {
+      const outPath = path.resolve(flags.out);
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, output, 'utf8');
+      console.log(`Wrote ${fmt.toUpperCase()} report to ${outPath}`);
+    } else {
+      console.log(output);
+    }
+  } else if (cmd === 'advisor') {
+    const atlas = loadAtlasFile(flags.atlas || defaultAtlas);
+    const health = computeHealthScore(atlas);
+    const split = recommendSolutionSplit(atlas);
+    if (String(flags.format || 'json').toLowerCase() === 'md') {
+      console.log(formatSolutionSplitMarkdown(split, health));
+    } else {
+      console.log(JSON.stringify({ health, split }, null, 2));
+    }
+  } else if (cmd === 'whatif') {
+    if (!flags.components) {
+      throw new Error('Missing required flag --components <id1,id2,...>');
+    }
+    const atlas = loadAtlasFile(flags.atlas || defaultAtlas);
+    const engine = createAtlasEngine(atlas);
+    const requested = String(flags.components).split(',').map((s) => s.trim()).filter(Boolean);
+    const resolvedIds = requested.map((r) => engine.resolveNode(r)?.id || r);
+    const sim = simulateWhatIfChange(atlas, resolvedIds, Number(flags.depth) || 3);
+    if (String(flags.format || 'json').toLowerCase() === 'md') {
+      console.log(formatWhatIfMarkdown(sim));
+    } else {
+      console.log(JSON.stringify(sim, null, 2));
+    }
   } else if (cmd === 'fix') {
     const engine = createAtlasEngine(flags.atlas || defaultAtlas);
     const res = engine.callTool('get_fix_recipe', {

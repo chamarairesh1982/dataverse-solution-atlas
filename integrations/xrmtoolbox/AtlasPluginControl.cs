@@ -20,6 +20,7 @@ namespace DataverseSolutionAtlas.XrmToolBox
         private ToolStrip _toolStrip;
         private ToolStripButton _btnLoadSolutions;
         private ToolStripComboBox _cmbSolutions;
+        private ToolStripButton _btnQuickScan;
         private ToolStripButton _btnAnalyze;
         private ToolStripButton _btnOpenZip;
         private ToolStripButton _btnOpenWiki;
@@ -32,6 +33,7 @@ namespace DataverseSolutionAtlas.XrmToolBox
 
         private sealed class SolutionItem
         {
+            public Guid SolutionId { get; set; }
             public string UniqueName { get; set; }
             public string FriendlyName { get; set; }
             public string Version { get; set; }
@@ -66,7 +68,14 @@ namespace DataverseSolutionAtlas.XrmToolBox
                 Width = 360
             };
 
-            _btnAnalyze = new ToolStripButton("Analyze Selected (Graph + 20 ALM Rules)") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+            _btnQuickScan = new ToolStripButton("Quick Live Scan (<5s)")
+            {
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                ToolTipText = "Audit live Dataverse metadata (Plugin Steps, Flows, JS WebResources, Env Vars, Active Layers) in <5s without ExportSolutionRequest timeouts."
+            };
+            _btnQuickScan.Click += (s, e) => ExecuteMethod(QuickLiveScanSelectedSolution);
+
+            _btnAnalyze = new ToolStripButton("Full Export (29 Rules)") { DisplayStyle = ToolStripItemDisplayStyle.Text };
             _btnAnalyze.Click += (s, e) => ExecuteMethod(AnalyzeSelectedSolution);
 
             _btnOpenZip = new ToolStripButton("Open Local .zip") { DisplayStyle = ToolStripItemDisplayStyle.Text };
@@ -85,6 +94,7 @@ namespace DataverseSolutionAtlas.XrmToolBox
                 _btnLoadSolutions,
                 new ToolStripSeparator(),
                 _cmbSolutions,
+                _btnQuickScan,
                 _btnAnalyze,
                 new ToolStripSeparator(),
                 _btnOpenZip,
@@ -181,6 +191,7 @@ namespace DataverseSolutionAtlas.XrmToolBox
                     var resp = Service.RetrieveMultiple(q);
                     args.Result = resp.Entities.Select(e => new SolutionItem
                     {
+                        SolutionId = e.Id,
                         UniqueName = e.GetAttributeValue<string>("uniquename") ?? "",
                         FriendlyName = e.GetAttributeValue<string>("friendlyname") ?? e.GetAttributeValue<string>("uniquename") ?? "",
                         Version = e.GetAttributeValue<string>("version") ?? "1.0.0.0",
@@ -201,6 +212,50 @@ namespace DataverseSolutionAtlas.XrmToolBox
                     foreach (var s in _solutions) _cmbSolutions.Items.Add(s);
                     if (_cmbSolutions.Items.Count > 0) _cmbSolutions.SelectedIndex = 0;
                     _lblStatus.Text = $"Loaded {_solutions.Count} visible solutions from {ConnectionDetail?.WebApplicationUrl}.";
+                }
+            });
+        }
+
+        private void QuickLiveScanSelectedSolution()
+        {
+            var selected = _cmbSolutions.SelectedItem as SolutionItem;
+            if (selected == null)
+            {
+                MessageBox.Show(this, "Click 'Load Solutions' and select a solution first.", "No Solution Selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            WorkAsync(new WorkAsyncInfo
+            {
+                Message = $"Quick Live Metadata Scan on {selected.UniqueName} (zero export)…",
+                Work = (worker, args) =>
+                {
+                    var scan = LiveMetadataScanner.ScanSolution(
+                        Service,
+                        selected.SolutionId,
+                        selected.UniqueName,
+                        selected.FriendlyName,
+                        selected.Version,
+                        selected.IsManaged
+                    );
+                    args.Result = new
+                    {
+                        type = "dataverse-atlas:load-zip",
+                        fileName = $"{selected.UniqueName}_live_{selected.Version}.zip",
+                        base64Zip = Convert.ToBase64String(scan.ZipBytes),
+                        activeLayers = scan.ActiveLayers,
+                        sourceNote = $"XrmToolBox Quick Live Scan ({scan.StepCount} steps · {scan.WorkflowCount} flows/workflows · {scan.WebResourceCount} JS · {scan.EnvVarCount} env vars · {scan.ActiveLayers.Count} active layers)"
+                    };
+                },
+                PostWorkCallBack = args =>
+                {
+                    if (args.Error != null)
+                    {
+                        MessageBox.Show(this, args.Error.Message, "Quick Live Scan Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                    PostToWebView(args.Result);
+                    _lblStatus.Text = $"Quick Live Scan complete for {selected.UniqueName} v{selected.Version}.";
                 }
             });
         }

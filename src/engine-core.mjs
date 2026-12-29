@@ -4,6 +4,12 @@
  */
 
 import { buildFixRecipe } from './parser/fix-recipes.mjs';
+import {
+  computeHealthScore,
+  formatWhatIfMarkdown,
+  recommendSolutionSplit,
+  simulateWhatIfChange,
+} from './parser/architecture-advisor.mjs';
 
 const MAX_RESPONSE_BYTES = 60 * 1024;
 const UTF8 = new TextEncoder();
@@ -224,6 +230,32 @@ export function createAtlasEngineFromData(atlas) {
           ruleId: { type: 'string', description: 'Rule ID (e.g. "COLUMNSET_ALL_COLUMNS", "HARDCODED_ENVIRONMENT_URL").' },
           component: { type: 'string', description: 'Optional component ID/name to filter recipes.' },
         },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: 'get_architecture_health',
+      description: 'Compute the 0-100 Architecture Health Score (Grade A+..F), Tarjan circular dependency clusters, upward layer couplings, and 4-layer Monolith Breaker solution split blueprint.',
+      annotations: { readOnlyHint: true, idempotentHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    },
+    {
+      name: 'simulate_what_if_change',
+      description: 'Simulate modifying or deprecating 1..N Dynamics 365 components at once; returns team-grouped sign-off checklists, safe tear-down order, and a CAB/Jira Markdown brief.',
+      annotations: { readOnlyHint: true, idempotentHint: true },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          components: {
+            type: 'array',
+            items: { type: 'string' },
+            minItems: 1,
+            maxItems: 12,
+            description: 'List of component IDs, URNs, or logical names planned for modification or deprecation.',
+          },
+          maxDepth: { type: 'integer', minimum: 1, maximum: 4, default: 3 },
+        },
+        required: ['components'],
         additionalProperties: false,
       },
     },
@@ -463,6 +495,68 @@ export function createAtlasEngineFromData(atlas) {
           solution: atlas.solution.uniqueName,
           count: recipes.length,
           recipes,
+        });
+      }
+
+      case 'get_architecture_health': {
+        const health = computeHealthScore(atlas);
+        const splitPlan = recommendSolutionSplit(atlas);
+        return clampOutput({
+          solution: atlas.solution.uniqueName,
+          health,
+          circularDependencies: splitPlan.circularDependencies,
+          shouldSplit: splitPlan.shouldSplit,
+          recommendedDeploymentOrder: splitPlan.recommendedDeploymentOrder,
+          upwardViolationCount: splitPlan.upwardViolationCount,
+          upwardViolations: splitPlan.upwardViolations.slice(0, 15),
+          layers: splitPlan.layers.map((l) => ({
+            order: l.order,
+            suggestedSolutionName: l.suggestedSolutionName,
+            title: l.title,
+            componentCount: l.componentCount,
+            typeCounts: l.typeCounts,
+          })),
+        });
+      }
+
+      case 'simulate_what_if_change': {
+        const rawList = Array.isArray(args.components) ? args.components : [];
+        const resolvedIds = [];
+        const unresolved = [];
+        for (const item of rawList) {
+          const node = resolveNode(item);
+          if (node) resolvedIds.push(node.id);
+          else unresolved.push(item);
+        }
+        const depth = Math.min(Math.max(Number(args.maxDepth) || 3, 1), 4);
+        const simulation = simulateWhatIfChange(atlas, resolvedIds, depth);
+        return clampOutput({
+          solution: simulation.solution,
+          maxDepth: simulation.maxDepth,
+          targets: simulation.targets,
+          unresolved,
+          totalImpacted: simulation.totalImpacted,
+          teamGroups: simulation.teamGroups.map((g) => ({
+            key: g.key,
+            label: g.label,
+            count: g.items.length,
+            items: g.items.slice(0, 20).map((it) => ({
+              id: it.id,
+              type: it.type,
+              displayName: it.displayName,
+              depth: it.depth,
+              viaRelation: it.viaRelation,
+            })),
+          })),
+          safeTeardownOrder: simulation.safeTeardownOrder.map((s) => ({
+            step: s.step,
+            phase: s.phase,
+            rationale: s.rationale,
+            componentCount: s.components.length,
+            components: s.components.slice(0, 20).map((c) => c.displayName),
+          })),
+          relatedRiskCount: simulation.relatedRisks.length,
+          markdownBrief: formatWhatIfMarkdown(simulation).slice(0, 12000),
         });
       }
 

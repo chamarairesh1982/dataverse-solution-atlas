@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generator": "dataverse-solution-atlas/1.5.2",
+  "generator": "dataverse-solution-atlas/1.6.0",
   "solution": {
     "uniqueName": "ContosoSalesGovernance",
     "displayName": "Contoso Sales Governance & Discount Control",
@@ -48,6 +48,21 @@
       "almReadinessScore": 0,
       "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",
       "grade": "Blocked for Prod ALM"
+    },
+    "healthScore": {
+      "score": 0,
+      "letterGrade": "F",
+      "statusLabel": "High Risk",
+      "almReadinessScore": 0,
+      "cyclePenalty": 8,
+      "cycleCount": 2,
+      "breakdown": {
+        "critical": 6,
+        "high": 11,
+        "medium": 6,
+        "cycles": 2
+      },
+      "formula": "max(0, ALM(0) - min(16, cycles(2) * 4))"
     }
   },
   "nodes": [
@@ -983,6 +998,8 @@
         "message": "Update",
         "stage": "PostOperation",
         "mode": "Synchronous",
+        "stateCode": null,
+        "asyncAutoDelete": null,
         "filteringAttributes": [],
         "description": "Synchronizes account credit limit changes with external ERP synchronously."
       },
@@ -1014,6 +1031,8 @@
         "message": "Update",
         "stage": "PostOperation",
         "mode": "Asynchronous",
+        "stateCode": null,
+        "asyncAutoDelete": null,
         "filteringAttributes": [
           "contoso_decision",
           "contoso_approvercomment"
@@ -1048,6 +1067,8 @@
         "message": "Update",
         "stage": "PreValidation",
         "mode": "Synchronous",
+        "stateCode": null,
+        "asyncAutoDelete": null,
         "filteringAttributes": [
           "discountpercentage",
           "estimatedvalue",

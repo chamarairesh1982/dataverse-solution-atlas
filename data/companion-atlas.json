@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generator": "dataverse-solution-atlas/1.5.2",
+  "generator": "dataverse-solution-atlas/1.6.0",
   "solution": {
     "uniqueName": "ContosoServicePortal",
     "displayName": "Contoso Service Portal Extension",
@@ -34,6 +34,21 @@
       "almReadinessScore": 100,
       "formula": "max(0, 100 - (critical * 18 + high * 10 + medium * 5))",
       "grade": "Ready"
+    },
+    "healthScore": {
+      "score": 96,
+      "letterGrade": "A+",
+      "statusLabel": "Healthy",
+      "almReadinessScore": 100,
+      "cyclePenalty": 4,
+      "cycleCount": 1,
+      "breakdown": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "cycles": 1
+      },
+      "formula": "max(0, ALM(100) - min(16, cycles(1) * 4))"
     }
   },
   "nodes": [

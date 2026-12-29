@@ -4,6 +4,7 @@
  */
 import { parseSolutionFiles } from './parse-solution-core.mjs';
 import { auditParsedSolution } from './risk-auditor.mjs';
+import { computeHealthScore } from './architecture-advisor.mjs';
 
 export function computeBlastRadius(nodesById, edges, startId, maxDepth = 3) {
   if (!nodesById.has(startId)) return null;
@@ -115,9 +116,9 @@ export function assembleAtlasFromParsed(parsed) {
     static_ref: edges.filter((e) => e.evidenceType === 'static_ref').length,
   };
 
-  return {
+  const atlas = {
     schemaVersion: 5,
-    generator: 'dataverse-solution-atlas/1.5.2',
+    generator: 'dataverse-solution-atlas/1.6.0',
     solution: parsed.solutionMeta,
     stats: {
       sourceFilesScanned: parsed.fileCount,
@@ -133,6 +134,8 @@ export function assembleAtlasFromParsed(parsed) {
     edges,
     risks: audit.findings,
   };
+  atlas.stats.healthScore = computeHealthScore(atlas);
+  return atlas;
 }
 
 export function buildSolutionAtlasFromFiles(fileMap, fallbackName = 'UploadedSolution') {

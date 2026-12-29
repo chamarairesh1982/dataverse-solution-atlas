@@ -4,6 +4,8 @@
  * components, dependency shifts, new/resolved ALM risks, and managed-layer transitions.
  */
 
+import { computeHealthScore } from './architecture-advisor.mjs';
+
 const DEPTH_RANK = {
   none: 0,
   basic: 1,
@@ -65,6 +67,8 @@ export function diffAtlases(baseAtlas, targetAtlas) {
 
   const baseScore = baseAtlas.stats.riskSummary.almReadinessScore;
   const targetScore = targetAtlas.stats.riskSummary.almReadinessScore;
+  const baseHealth = baseAtlas.stats.healthScore || computeHealthScore(baseAtlas);
+  const targetHealth = targetAtlas.stats.healthScore || computeHealthScore(targetAtlas);
 
   // Detect Security Role Privilege Drift (escalations vs. least-privilege reductions)
   const basePrivs = indexRolePrivileges(baseAtlas);
@@ -109,14 +113,19 @@ export function diffAtlases(baseAtlas, targetAtlas) {
       version: baseAtlas.solution.version,
       managed: baseAtlas.solution.managed,
       almReadinessScore: baseScore,
+      healthScore: baseHealth.score,
+      letterGrade: baseHealth.letterGrade,
     },
     target: {
       uniqueName: targetAtlas.solution.uniqueName,
       version: targetAtlas.solution.version,
       managed: targetAtlas.solution.managed,
       almReadinessScore: targetScore,
+      healthScore: targetHealth.score,
+      letterGrade: targetHealth.letterGrade,
     },
     almScoreDelta: targetScore - baseScore,
+    healthScoreDelta: targetHealth.score - baseHealth.score,
     managedTransition:
       baseAtlas.solution.managed === targetAtlas.solution.managed
         ? 'unchanged'

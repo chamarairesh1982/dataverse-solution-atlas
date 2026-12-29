@@ -61,9 +61,10 @@ export function auditParsedSolution(parsed) {
     });
   }
 
-  // Rule 1: Unfiltered Update Plugin Step
+  // Rule 1: Unfiltered Update Plugin Step + Rule 26: Sync RetrieveMultiple + Rule 28: Missing AsyncAutoDelete
   for (const step of parsed.pluginStepMeta) {
-    if (step.message.toLowerCase() === 'update' && step.filteringAttributes.length === 0) {
+    const msgLower = step.message.toLowerCase();
+    if ((msgLower === 'update' || msgLower === 'updatemultiple') && step.filteringAttributes.length === 0) {
       addFinding({
         ruleId: 'UNFILTERED_UPDATE_PLUGIN',
         title: 'Update plugin step has no FilteringAttributes',
@@ -73,6 +74,34 @@ export function auditParsedSolution(parsed) {
         summary: `Step "${step.stepName}" fires on every Update of "${step.primaryEntity}" regardless of which column changed, risking recursive update loops and unnecessary Dataverse execution latency.`,
         remediation: 'Restrict FilteringAttributes in Plugin Registration Tool / solution XML to only the exact columns this plugin consumes.',
         receipt: makeReceipt(step.relPath, step.xml, step.filterLineOffset, 'declared'),
+      });
+    }
+
+    // Rule 26: Synchronous Plugin on RetrieveMultiple
+    if (msgLower === 'retrievemultiple' && step.modeCode === 0) {
+      addFinding({
+        ruleId: 'SYNC_PLUGIN_ON_RETRIEVE_MULTIPLE',
+        title: `Synchronous plugin step registered on RetrieveMultiple (${step.primaryEntity})`,
+        severity: 'critical',
+        category: 'performance',
+        componentId: step.id,
+        summary: `Step "${step.stepName}" runs synchronously on every RetrieveMultiple query against "${step.primaryEntity}" (views, subgrids, lookups, OData calls), causing severe org-wide latency and throttling.`,
+        remediation: 'Replace RetrieveMultiple plugins with Dataverse Security Roles, Column Security Profiles, Virtual Tables, or calculated/rollup columns.',
+        receipt: makeReceipt(step.relPath, step.xml, step.stepOffset ?? step.filterLineOffset, 'declared'),
+      });
+    }
+
+    // Rule 28: Async Plugin Step missing AsyncAutoDelete
+    if (step.modeCode === 1 && step.asyncAutoDelete === false) {
+      addFinding({
+        ruleId: 'PLUGIN_STEP_MISSING_ASYNC_AUTO_DELETE',
+        title: `Async plugin step "${step.stepName}" has AsyncAutoDelete disabled`,
+        severity: 'medium',
+        category: 'performance',
+        componentId: step.id,
+        summary: `Asynchronous step "${step.stepName}" leaves succeeded System Job (asyncoperation) rows in Dataverse indefinitely, bloating database storage capacity over time.`,
+        remediation: 'Enable Delete AsyncOperation if StatusCode = Successful (<AsyncAutoDelete>1</AsyncAutoDelete>) in Plugin Registration Tool.',
+        receipt: makeReceipt(step.relPath, step.xml, step.stepOffset ?? step.filterLineOffset, 'declared'),
       });
     }
   }
@@ -260,6 +289,42 @@ export function auditParsedSolution(parsed) {
           summary: `WebResource references hardcoded environment URL "${m[0]}".`,
           remediation: 'Use Xrm.Utility.getGlobalContext().getClientUrl() or an Environment Variable lookup instead.',
           receipt: makeReceipt(relPath, content, m.index, 'static_ref'),
+        });
+      }
+
+      // Rule 24: Unsupported DOM manipulation in Dynamics 365 WebResource JS
+      const domMatches = findCodeMatches(
+        content,
+        /\b(?:window\.parent\.document|parent\.document|top\.document|document\.(?:getElementById|querySelector|querySelectorAll|getElementsByClassName))\b/g
+      );
+      if (domMatches.length > 0) {
+        addFinding({
+          ruleId: 'UNSUPPORTED_DOM_MANIPULATION',
+          title: `Unsupported DOM manipulation in form script (${domMatches[0][0]})`,
+          severity: 'high',
+          category: 'maintainability',
+          componentId,
+          summary: `WebResource accesses internal DOM elements via "${domMatches[0][0]}" (${domMatches.length} occurrence${domMatches.length === 1 ? '' : 's'}). Direct DOM manipulation is unsupported by Microsoft and breaks across Unified Interface wave updates.`,
+          remediation: 'Replace DOM queries with supported Client API calls (formContext.getControl(), formContext.ui.tabs, PCF controls, or Custom Pages).',
+          receipt: makeReceipt(relPath, content, domMatches[0].index, 'static_ref'),
+        });
+      }
+
+      // Rule 25: Synchronous XMLHttpRequest in WebResource JS
+      const syncXhrMatches = findCodeMatches(
+        content,
+        /\.open\s*\(\s*['"](?:GET|POST|PUT|PATCH|DELETE)['"]\s*,\s*[^,\r\n]+,\s*false\s*\)/gi
+      );
+      if (syncXhrMatches.length > 0) {
+        addFinding({
+          ruleId: 'SYNC_XHR_IN_WEBRESOURCE',
+          title: 'Synchronous XMLHttpRequest freezes Dynamics 365 UI thread',
+          severity: 'high',
+          category: 'performance',
+          componentId,
+          summary: `WebResource invokes synchronous XMLHttpRequest.open(..., false), blocking the browser main thread and degrading form load/save responsiveness.`,
+          remediation: 'Migrate to async Xrm.WebApi.retrieveRecord() / fetch() with async/await (and async OnSave handlers where supported).',
+          receipt: makeReceipt(relPath, content, syncXhrMatches[0].index, 'static_ref'),
         });
       }
     }
@@ -485,6 +550,38 @@ export function auditParsedSolution(parsed) {
       summary: `Flow binds to connectionReferenceLogicalName "${mcr.missingRef}", which is missing from this solution's connectionreferences/ definitions and will cause missing-dependency import failures in Test/Prod.`,
       remediation: 'Add the Connection Reference component into the Power Platform solution and include it in deploymentSettings.json.',
       receipt: mcr.receipt,
+    });
+  }
+
+  // Rule 27: Classic XAML Workflow or Legacy Dialog deprecation
+  for (const cwf of parsed.classicWorkflows || []) {
+    addFinding({
+      ruleId: 'CLASSIC_WORKFLOW_OR_DIALOG_DEPRECATION',
+      title: `Deprecated ${cwf.categoryLabel}: "${cwf.name}"`,
+      severity: 'medium',
+      category: 'deprecation',
+      componentId: cwf.componentId,
+      summary: `"${cwf.name}" uses the deprecated classic Dataverse workflow/dialog engine. Microsoft recommends migrating classic workflows and dialogs to Power Automate Cloud Flows, Low-Code Plugins, or Custom Pages.`,
+      remediation: 'Rebuild async logic as a Power Automate Cloud Flow (with explicit filteringattributes) or synchronous logic as a C# / Low-Code Plugin.',
+      receipt: cwf.receipt,
+    });
+  }
+
+  // Rule 29: Disabled / Draft Automation packaged in solution
+  const seenDisabled = new Set();
+  for (const da of parsed.disabledAutomations || []) {
+    const dk = `${da.kind}|${da.name.toLowerCase()}`;
+    if (seenDisabled.has(dk)) continue;
+    seenDisabled.add(dk);
+    addFinding({
+      ruleId: 'DISABLED_AUTOMATION_IN_SOLUTION',
+      title: `Disabled / Draft ${da.kind} packaged in solution ("${da.name}")`,
+      severity: 'medium',
+      category: 'alm',
+      componentId: da.componentId,
+      summary: `${da.kind} "${da.name}" is packaged in state "${da.stateLabel}". Shipping turned-off or draft automation introduces dead code and unpredictable activation state in Managed Test/Prod environments.`,
+      remediation: 'Either activate the automation before export or remove it from the release solution.',
+      receipt: da.receipt,
     });
   }
 

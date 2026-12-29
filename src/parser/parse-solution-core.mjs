@@ -94,6 +94,8 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
   const prefixMismatches = [];
   const businessRuleConflicts = [];
   const missingConnectionRefs = [];
+  const classicWorkflows = [];
+  const disabledAutomations = [];
 
   function addNode(node) {
     if (!nodes.has(node.id)) {
@@ -478,12 +480,18 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
       const modeTag = extractFirstTag(sb.text, 'Mode');
       const filterTag = extractFirstTag(sb.text, 'FilteringAttributes');
       const descTag = extractFirstTag(sb.text, 'Description');
+      const stateTag = extractFirstTag(sb.text, 'StateCode');
+      const autoDelTag = extractFirstTag(sb.text, 'AsyncAutoDelete');
 
       const pluginType = pluginTypeTag ? pluginTypeTag.text.trim() : stepName;
       const primaryEntity = entityTag ? entityTag.text.trim().toLowerCase() : 'none';
       const message = msgTag ? msgTag.text.trim() : 'Unknown';
       const stageNum = stageTag ? Number(stageTag.text) : null;
       const modeNum = modeTag ? Number(modeTag.text) : null;
+      const stateCode = stateTag ? Number(stateTag.text) : null;
+      const asyncAutoDelete = autoDelTag
+        ? autoDelTag.text.trim() === '1' || autoDelTag.text.trim().toLowerCase() === 'true'
+        : null;
       const filteringAttributes =
         filterTag && filterTag.text.trim()
           ? filterTag.text.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
@@ -501,13 +509,26 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
         stageCode: stageNum,
         mode: MODE_LABELS[modeNum] || String(modeNum ?? 'Unknown'),
         modeCode: modeNum,
+        stateCode,
+        asyncAutoDelete,
         filteringAttributes,
         description: descTag ? descTag.text : '',
         relPath: sf.relPath,
         xml,
         filterLineOffset: sb.index + (filterTag ? filterTag.index : 0),
+        stepOffset: sb.index,
       };
       pluginStepMeta.push(stepInfo);
+
+      if (stateCode === 1) {
+        disabledAutomations.push({
+          componentId: stepId,
+          kind: 'Plugin Step',
+          name: stepName,
+          stateLabel: 'Disabled (StateCode=1)',
+          receipt: makeReceipt(sf.relPath, xml, sb.index + (stateTag ? stateTag.index : 0), 'declared'),
+        });
+      }
 
       addNode({
         id: stepId,
@@ -522,6 +543,8 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
           message,
           stage: stepInfo.stage,
           mode: stepInfo.mode,
+          stateCode,
+          asyncAutoDelete,
           filteringAttributes,
           description: stepInfo.description,
         },
@@ -794,6 +817,18 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
       }
     }
 
+    const flowState = parsed.properties?.state || 'Unknown';
+    if (['stopped', 'draft', 'suspended', 'off'].includes(String(flowState).toLowerCase())) {
+      const idx = Math.max(0, raw.indexOf('"state"'));
+      disabledAutomations.push({
+        componentId: flowId,
+        kind: 'Cloud Flow',
+        name: displayName,
+        stateLabel: String(flowState),
+        receipt: makeReceipt(ff.relPath, raw, idx, 'declared'),
+      });
+    }
+
     addNode({
       id: flowId,
       urn: `dataverse:cloud_flow/${slugify(flowName)}`,
@@ -802,7 +837,7 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
       displayName,
       layer: 'automation',
       metadata: {
-        state: parsed.properties?.state || 'Unknown',
+        state: flowState,
         file: ff.relPath,
         triggers: triggerSummaries,
         actionCount: Object.keys(actions).length,
@@ -974,6 +1009,36 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
 
     rawSources.push({ relPath: xf.relPath, kind: 'bpf_xaml', content: xaml });
     const procOpen = /<[\w:]*ProcessDefinition\b([^>]*)>/i.exec(xaml);
+    const stageBlocks = extractAllTags(xaml, '[\\w:]*StageStep');
+
+    // Classic XAML Workflow (no ProcessDefinition / StageStep, uses Microsoft.Crm.Workflow.Activities or mxswa:Workflow)
+    const isClassicXaml =
+      !procOpen &&
+      stageBlocks.length === 0 &&
+      (/Microsoft\.Crm\.Workflow\.Activities/i.test(xaml) || /<mxswa:Workflow\b/i.test(xaml));
+    if (isClassicXaml) {
+      const wfName = getBaseName(xf.relPath, '.xaml');
+      const wfId = `bpf:${slugify(wfName)}`;
+      const wfRec = makeReceipt(xf.relPath, xaml, 0, 'declared');
+      classicWorkflows.push({
+        componentId: wfId,
+        name: wfName,
+        categoryLabel: 'Classic XAML Workflow',
+        receipt: wfRec,
+      });
+      addNode({
+        id: wfId,
+        urn: `dataverse:bpf/${slugify(wfName)}`,
+        type: 'bpf',
+        name: wfName,
+        displayName: `${wfName} (Classic Workflow)`,
+        layer: 'automation',
+        metadata: { classicWorkflow: true, file: xf.relPath },
+        receipts: [wfRec],
+      });
+      continue;
+    }
+
     const bpfUnique = (procOpen && extractAttr(procOpen[1], 'UniqueName')) || getBaseName(xf.relPath, '.xaml');
     const bpfName = (procOpen && extractAttr(procOpen[1], 'Name')) || bpfUnique;
     const primaryEnt = (procOpen && extractAttr(procOpen[1], 'PrimaryEntity'))?.toLowerCase() || null;
@@ -981,7 +1046,6 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     const bpfReceipt = makeReceipt(xf.relPath, xaml, procOpen ? procOpen.index : 0, 'declared');
 
     const stages = [];
-    const stageBlocks = extractAllTags(xaml, '[\\w:]*StageStep');
     for (const sb of stageBlocks) {
       const stageName = extractAttr(sb.attrs, 'Name') || 'Stage';
       const stageEntity = (extractAttr(sb.attrs, 'EntityName') || primaryEnt || '').toLowerCase();
@@ -1018,6 +1082,60 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
       },
       receipts: [bpfReceipt],
     });
+  }
+
+  // 9b. Parse Workflow XML metadata (Workflows/*.xml or customizations.xml <Workflow>) for Classic Workflows, Dialogs & Disabled Flows/Rules
+  const wfXmlFiles = files.filter(
+    (f) => /(^|\/)workflows\/.*\.xml$/i.test(f.relPath) || /(^|\/)customizations\.xml$/i.test(f.relPath)
+  );
+  const seenClassicWf = new Set(classicWorkflows.map((c) => c.name.toLowerCase()));
+  for (const wxf of wfXmlFiles) {
+    const xml = fileContents.get(wxf.relPath);
+    const wfBlocks = extractAllTags(xml, 'Workflow');
+    for (const wb of wfBlocks) {
+      const wfName = extractAttr(wb.attrs, 'Name') || getBaseName(wxf.relPath, '.xml');
+      const catTag = extractFirstTag(wb.text, 'Category');
+      const stateTag = extractFirstTag(wb.text, 'StateCode');
+      const catNum = catTag ? Number(catTag.text.trim()) : null;
+      const stateNum = stateTag ? Number(stateTag.text.trim()) : null;
+      const rec = makeReceipt(wxf.relPath, xml, wb.index, 'declared');
+
+      if ((catNum === 0 || catNum === 1) && !seenClassicWf.has(wfName.toLowerCase())) {
+        seenClassicWf.add(wfName.toLowerCase());
+        const wfId = `bpf:${slugify(wfName)}`;
+        const categoryLabel = catNum === 1 ? 'Legacy Dialog (Category=1)' : 'Classic Workflow (Category=0)';
+        classicWorkflows.push({
+          componentId: wfId,
+          name: wfName,
+          categoryLabel,
+          receipt: rec,
+        });
+        if (!nodes.has(wfId)) {
+          addNode({
+            id: wfId,
+            urn: `dataverse:bpf/${slugify(wfName)}`,
+            type: 'bpf',
+            name: wfName,
+            displayName: `${wfName} (${catNum === 1 ? 'Legacy Dialog' : 'Classic Workflow'})`,
+            layer: 'automation',
+            metadata: { classicWorkflow: true, category: catNum, stateCode: stateNum, file: wxf.relPath },
+            receipts: [rec],
+          });
+        }
+      }
+
+      if (stateNum === 0 && (catNum === 2 || catNum === 5)) {
+        const kind = catNum === 5 ? 'Cloud Flow' : 'Business Rule';
+        const cid = catNum === 5 ? `cloud_flow:${slugify(wfName)}` : `business_rule:${slugify(wfName)}`;
+        disabledAutomations.push({
+          componentId: nodes.has(cid) ? cid : `file:${wxf.relPath}`,
+          kind,
+          name: wfName,
+          stateLabel: 'Draft / Off (StateCode=0)',
+          receipt: makeReceipt(wxf.relPath, xml, wb.index + (stateTag ? stateTag.index : 0), 'declared'),
+        });
+      }
+    }
   }
 
   // 10. Parse Custom APIs
@@ -1544,6 +1662,8 @@ export function parseSolutionFiles(rawFileMap, fallbackName = 'UnpackedSolution'
     prefixMismatches,
     businessRuleConflicts,
     missingConnectionRefs,
+    classicWorkflows,
+    disabledAutomations,
     activeLayerOverrides,
     compiledAssemblies,
     compiledDllFindings,

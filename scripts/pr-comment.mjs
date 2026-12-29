@@ -11,12 +11,15 @@ import { diffAtlases } from '../src/parser/diff-atlas.mjs';
 
 export function formatPrCommentMarkdown(diff) {
   const deltaSign = diff.almScoreDelta > 0 ? `+${diff.almScoreDelta}` : String(diff.almScoreDelta);
+  const hDelta = diff.healthScoreDelta ?? diff.almScoreDelta;
+  const hDeltaSign = hDelta > 0 ? `+${hDelta}` : String(hDelta);
   const statusIcon = diff.counts.newRisks > 0 ? '⚠️' : '✅';
   const lines = [
     `## ${statusIcon} Dataverse Solution Atlas — ALM & Blast-Radius PR Report`,
     '',
     `| Metric | Base (\`v${diff.base.version}\`) | Target (\`v${diff.target.version}\`) | Delta |`,
     `| --- | ---: | ---: | ---: |`,
+    `| **Architecture Health** | ${diff.base.healthScore ?? diff.base.almReadinessScore}/100 (${diff.base.letterGrade || '—'}) | ${diff.target.healthScore ?? diff.target.almReadinessScore}/100 (${diff.target.letterGrade || '—'}) | **${hDeltaSign}** |`,
     `| **ALM Readiness Score** | ${diff.base.almReadinessScore}/100 | ${diff.target.almReadinessScore}/100 | **${deltaSign}** |`,
     `| **Packaging Layer** | ${diff.base.managed ? 'Managed' : 'Unmanaged'} | ${diff.target.managed ? 'Managed' : 'Unmanaged'} | \`${diff.managedTransition}\` |`,
     `| **Components Changed** | — | +${diff.counts.addedNodes} / −${diff.counts.removedNodes} | ${diff.counts.addedEdges} new / ${diff.counts.removedEdges} removed edges |`,

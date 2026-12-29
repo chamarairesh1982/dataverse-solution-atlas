@@ -17,6 +17,16 @@ import { diffAtlases } from '../src/parser/diff-atlas.mjs';
 import { mergeSolutionAtlases } from '../src/parser/merge-atlases.mjs';
 import { buildFixRecipe } from '../src/parser/fix-recipes.mjs';
 import { exportAuditCsv, exportAuditMarkdown, exportAuditSarif } from '../src/parser/report-export.mjs';
+import { exportExecutiveHtmlReport } from '../src/parser/html-report.mjs';
+import {
+  computeHealthScore,
+  detectCircularDependencies,
+  formatSolutionSplitMarkdown,
+  formatWhatIfMarkdown,
+  recommendSolutionSplit,
+  simulateWhatIfChange,
+} from '../src/parser/architecture-advisor.mjs';
+import { postAdoPrComment } from '../integrations/azure-devops/post-ado-pr-comment.mjs';
 import { applyPolicyConfig } from '../src/parser/policy-engine.mjs';
 import { parseSolutionDirectory } from '../src/parser/parse-solution.mjs';
 import { fetchLiveDataverseSolution } from '../src/live/fetch-dataverse.mjs';
@@ -180,7 +190,7 @@ test('serves MCP JSON-RPC 2.0 over stdio cleanly', async () => {
 
   assert.equal(lines.length, 3);
   assert.equal(lines[0].result.protocolVersion, '2024-11-05');
-  assert.equal(lines[1].result.tools.length, 9);
+  assert.equal(lines[1].result.tools.length, 11);
   assert.ok(lines[1].result.tools.every((t) => t.annotations?.readOnlyHint === true));
   const almResult = JSON.parse(lines[2].result.content[0].text);
   assert.equal(almResult.solution, 'ContosoSalesGovernance');
@@ -1724,4 +1734,276 @@ test('v1.5.1: Marketplace & OIDC Distribution Readiness checks action.yml, publi
   assert.ok(fs.existsSync(path.join(ROOT, 'integrations', 'vscode-extension', 'icon.png')));
   assert.ok(fs.existsSync(path.join(ROOT, 'integrations', 'vscode-extension', '.vscodeignore')));
   assert.ok(fs.existsSync(path.join(ROOT, 'integrations', 'vscode-extension', 'LICENSE')));
+});
+
+test('v1.6.0: Dynamics 365 Anti-Pattern Rules #24-#29 fire accurately with zero false positives and Fix Recipes', () => {
+  const dirty = new Map([
+    [
+      'Other/Solution.xml',
+      '<ImportExportXml><SolutionManifest><UniqueName>V16DirtySol</UniqueName><Version>1.6.0.0</Version><Managed>0</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+    ],
+    [
+      'Entities/contoso_case/Entity.xml',
+      '<Entity><Name LocalizedName="Case">contoso_case</Name><EntityInfo><entity Name="contoso_case"><attributes><attribute PhysicalName="contoso_priority"><Type>int</Type></attribute></attributes></entity></EntityInfo></Entity>',
+    ],
+    [
+      'WebResources/contoso_case_legacy.js',
+      `function onLoad() {
+  var el = window.parent.document.getElementById("header_title");
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", "/api/data/v9.2/accounts", false);
+  xhr.send();
+}`,
+    ],
+    [
+      'SdkMessageProcessingSteps/SyncRetMult.xml',
+      `<SdkMessageProcessingStep Name="SyncRetMultCase">
+  <PluginTypeName>Contoso.Plugins.RetMult</PluginTypeName>
+  <PrimaryEntity>contoso_case</PrimaryEntity>
+  <SdkMessageName>RetrieveMultiple</SdkMessageName>
+  <Stage>40</Stage><Mode>0</Mode><StateCode>0</StateCode>
+</SdkMessageProcessingStep>`,
+    ],
+    [
+      'SdkMessageProcessingSteps/AsyncNoDeleteDisabled.xml',
+      `<SdkMessageProcessingStep Name="AsyncNoAutoDel">
+  <PluginTypeName>Contoso.Plugins.AsyncWorker</PluginTypeName>
+  <PrimaryEntity>contoso_case</PrimaryEntity>
+  <SdkMessageName>Create</SdkMessageName>
+  <Stage>40</Stage><Mode>1</Mode><StateCode>1</StateCode><AsyncAutoDelete>0</AsyncAutoDelete>
+</SdkMessageProcessingStep>`,
+    ],
+    [
+      'Workflows/LegacyApproval.xml',
+      '<Workflow Name="Legacy Case Approval"><Category>0</Category><StateCode>1</StateCode></Workflow>',
+    ],
+    [
+      'Workflows/StoppedFlow.json',
+      JSON.stringify({
+        properties: {
+          displayName: 'Stopped Sync Flow',
+          state: 'Stopped',
+          definition: { triggers: {}, actions: {} },
+        },
+      }),
+    ],
+  ]);
+
+  const atlas = buildSolutionAtlasFromFiles(dirty, 'V16DirtySol');
+  const fired = new Set(atlas.risks.map((r) => r.ruleId));
+  const expected6 = [
+    'UNSUPPORTED_DOM_MANIPULATION',
+    'SYNC_XHR_IN_WEBRESOURCE',
+    'SYNC_PLUGIN_ON_RETRIEVE_MULTIPLE',
+    'CLASSIC_WORKFLOW_OR_DIALOG_DEPRECATION',
+    'PLUGIN_STEP_MISSING_ASYNC_AUTO_DELETE',
+    'DISABLED_AUTOMATION_IN_SOLUTION',
+  ];
+  for (const ruleId of expected6) {
+    assert.ok(fired.has(ruleId), `Expected rule ${ruleId} to fire`);
+    const finding = atlas.risks.find((r) => r.ruleId === ruleId);
+    const recipe = buildFixRecipe(finding, atlas);
+    assert.ok(recipe.after && recipe.after.length > 10, `Expected non-empty Fix Recipe for ${ruleId}`);
+    assert.ok(recipe.aiRefactorPrompt.includes(ruleId));
+  }
+
+  // Verify zero false positives on clean equivalent
+  const clean = new Map([
+    [
+      'Other/Solution.xml',
+      '<ImportExportXml><SolutionManifest><UniqueName>V16CleanSol</UniqueName><Version>1.6.0.0</Version><Managed>1</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+    ],
+    [
+      'WebResources/contoso_case_modern.js',
+      `// Never call document.getElementById or xhr.open("GET", url, false)
+async function onLoad(executionContext) {
+  const formContext = executionContext.getFormContext();
+  await Xrm.WebApi.retrieveRecord("account", id, "?$select=name");
+}`,
+    ],
+    [
+      'SdkMessageProcessingSteps/CleanAsync.xml',
+      `<SdkMessageProcessingStep Name="CleanAsyncCreate">
+  <PluginTypeName>Contoso.Plugins.AsyncWorker</PluginTypeName>
+  <PrimaryEntity>contoso_case</PrimaryEntity>
+  <SdkMessageName>Create</SdkMessageName>
+  <Stage>40</Stage><Mode>1</Mode><StateCode>0</StateCode><AsyncAutoDelete>1</AsyncAutoDelete>
+</SdkMessageProcessingStep>`,
+    ],
+    [
+      'Workflows/StartedFlow.json',
+      JSON.stringify({
+        properties: {
+          displayName: 'Active Flow',
+          state: 'Started',
+          definition: { triggers: {}, actions: {} },
+        },
+      }),
+    ],
+  ]);
+  const cleanAtlas = buildSolutionAtlasFromFiles(clean, 'V16CleanSol');
+  assert.equal(cleanAtlas.risks.length, 0, `Expected 0 findings on clean solution, got: ${cleanAtlas.risks.map((r) => r.ruleId).join(', ')}`);
+});
+
+test('v1.6.0: Tarjan Circular Dependency Detector, 0-100 Health Score, and 4-Layer Solution Split Blueprint', () => {
+  const cyclicFiles = new Map([
+    [
+      'Other/Solution.xml',
+      '<ImportExportXml><SolutionManifest><UniqueName>MonolithSol</UniqueName><Version>1.0.0.0</Version><Managed>0</Managed><Publisher><CustomizationPrefix>contoso</CustomizationPrefix></Publisher></SolutionManifest></ImportExportXml>',
+    ],
+    [
+      'Entities/contoso_alpha/Entity.xml',
+      `<Entity><Name LocalizedName="Alpha">contoso_alpha</Name><EntityInfo><entity Name="contoso_alpha"><attributes><attribute PhysicalName="contoso_betaid"><Type>lookup</Type><LookupTypes><LookupType>contoso_beta</LookupType></LookupTypes></attribute></attributes></entity></EntityInfo><FormXml><forms><systemform><form><formLibraries><Library name="contoso_alpha.js" /></formLibraries></form></systemform></forms></FormXml></Entity>`,
+    ],
+    [
+      'Entities/contoso_beta/Entity.xml',
+      `<Entity><Name LocalizedName="Beta">contoso_beta</Name><EntityInfo><entity Name="contoso_beta"><attributes><attribute PhysicalName="contoso_alphaid"><Type>lookup</Type><LookupTypes><LookupType>contoso_alpha</LookupType></LookupTypes></attribute></attributes></entity></EntityInfo></Entity>`,
+    ],
+    [
+      'WebResources/contoso_alpha.js',
+      'function onLoad(ctx) { ctx.getFormContext().getAttribute("contoso_betaid")?.getValue(); }',
+    ],
+  ]);
+
+  const atlas = buildSolutionAtlasFromFiles(cyclicFiles, 'MonolithSol');
+  const cyc = detectCircularDependencies(atlas);
+  assert.equal(cyc.mutualCycleCount, 1, 'Expected Tarjan SCC to detect mutual lookup cycle between Alpha and Beta');
+  assert.equal(cyc.cycles[0].size, 2);
+
+  const health = computeHealthScore(atlas);
+  assert.equal(health.cycleCount, 1);
+  assert.equal(health.cyclePenalty, 4);
+  assert.equal(health.score, 96);
+  assert.equal(health.letterGrade, 'A+');
+
+  const split = recommendSolutionSplit(atlas);
+  assert.ok(split.upwardViolationCount >= 1, 'Expected upward layer coupling warning for table -> web_resource form library');
+  assert.ok(split.recommendedDeploymentOrder.includes('MonolithSol_01_CoreDataModel'));
+  assert.ok(split.recommendedDeploymentOrder.includes('MonolithSol_04_AppsAndUX'));
+
+  const splitMd = formatSolutionSplitMarkdown(split, health);
+  assert.ok(splitMd.includes('Solution Modularization & Split Blueprint'));
+  assert.ok(splitMd.includes('Circular Dependencies to Break'));
+});
+
+test('v1.6.0: Multi-Node What-If Change Simulator & MCP Tools (get_architecture_health + simulate_what_if_change)', () => {
+  const atlas = buildSolutionAtlas(SAMPLE_DIR);
+  const sim = simulateWhatIfChange(atlas, ['field:opportunity.discountpercentage', 'table:account'], 3);
+  assert.equal(sim.targets.length, 2);
+  assert.ok(sim.totalImpacted >= 3, 'Expected multiple impacted components across teams');
+  assert.ok(sim.teamGroups.length >= 2, 'Expected multiple team owner checklists');
+  assert.ok(sim.safeTeardownOrder.length >= 2, 'Expected layered safe tear-down order');
+  assert.equal(sim.safeTeardownOrder[sim.safeTeardownOrder.length - 1].phase, 'Apply Target Change / Deprecation');
+
+  const brief = formatWhatIfMarkdown(sim);
+  assert.ok(brief.includes('What-If Change & Deprecation Impact Brief'));
+  assert.ok(brief.includes('Safe Tear-Down / Deployment Order'));
+
+  const engine = createAtlasEngine(atlas);
+  const toolNames = engine.listTools().map((t) => t.name);
+  assert.equal(toolNames.length, 11, 'Expected 11 read-only MCP tools in v1.6.0');
+  assert.ok(toolNames.includes('get_architecture_health'));
+  assert.ok(toolNames.includes('simulate_what_if_change'));
+
+  const healthRes = engine.callTool('get_architecture_health', {});
+  assert.ok(typeof healthRes.health.score === 'number');
+  assert.ok(Array.isArray(healthRes.layers));
+
+  const whatIfRes = engine.callTool('simulate_what_if_change', {
+    components: ['field:opportunity.discountpercentage', 'table:account'],
+    maxDepth: 2,
+  });
+  assert.equal(whatIfRes.targets.length, 2);
+  assert.ok(whatIfRes.markdownBrief.includes('Team Sign-Off Checklist'));
+});
+
+test('v1.6.0: Self-Contained Offline HTML Executive Report & CLI (report html, advisor, whatif)', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-v16-cli-'));
+  const { atlas, atlasPath } = writeSolutionAtlas(SAMPLE_DIR, tmpDir);
+
+  const html = exportExecutiveHtmlReport(atlas, diffAtlases(atlas, atlas));
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.ok(!html.includes('https://cdn.'), 'Executive HTML report must be 100% offline with zero CDN links');
+  assert.ok(html.includes('Executive ALM &amp; Architecture Report'));
+  assert.ok(html.includes('<svg'));
+  assert.ok(html.includes('Security Role Least-Privilege Matrix'));
+  assert.ok(html.includes('Diff &amp; Drift'));
+
+  const htmlOutPath = path.join(tmpDir, 'exec-report.html');
+  execFileSync(process.execPath, [path.join(ROOT, 'src', 'cli.mjs'), 'report', '--atlas', atlasPath, '--format', 'html', '--out', htmlOutPath], { encoding: 'utf8' });
+  assert.ok(fs.existsSync(htmlOutPath) && fs.readFileSync(htmlOutPath, 'utf8').includes('<!doctype html>'));
+
+  const advisorOut = execFileSync(process.execPath, [path.join(ROOT, 'src', 'cli.mjs'), 'advisor', '--atlas', atlasPath, '--format', 'md'], { encoding: 'utf8' });
+  assert.ok(advisorOut.includes('Solution Modularization & Split Blueprint'));
+
+  const whatIfOut = execFileSync(process.execPath, [path.join(ROOT, 'src', 'cli.mjs'), 'whatif', '--atlas', atlasPath, '--components', 'table:opportunity', '--format', 'md'], { encoding: 'utf8' });
+  assert.ok(whatIfOut.includes('What-If Change & Deprecation Impact Brief'));
+});
+
+test('v1.6.0: Azure DevOps PR Commenter (dry-run + mocked create/update), GitHub SARIF workflow, and XrmToolBox LiveMetadataScanner', async () => {
+  const atlas = buildSolutionAtlas(SAMPLE_DIR);
+  const dry = await postAdoPrComment({ baseAtlas: atlas, targetAtlas: atlas, dryRun: true });
+  assert.equal(dry.dryRun, true);
+  assert.ok(dry.body.includes('<!-- dataverse-solution-atlas-pr-report -->'));
+  assert.ok(dry.body.includes('Architecture Health'));
+
+  const adoEnv = {
+    SYSTEM_COLLECTIONURI: 'https://dev.azure.com/contoso/',
+    SYSTEM_TEAMPROJECT: 'CRM',
+    BUILD_REPOSITORY_ID: 'repo-123',
+    SYSTEM_PULLREQUEST_PULLREQUESTID: '42',
+    SYSTEM_ACCESSTOKEN: 'fake-token',
+  };
+
+  // Mock POST create when no prior thread exists
+  const calls = [];
+  const createRes = await postAdoPrComment({
+    baseAtlas: atlas,
+    targetAtlas: atlas,
+    env: adoEnv,
+    fetchImpl: async (url, opts) => {
+      calls.push({ method: opts.method, url });
+      if (opts.method === 'GET') return { ok: true, json: async () => ({ value: [] }) };
+      return { ok: true, json: async () => ({ id: 9001 }) };
+    },
+  });
+  assert.equal(createRes.created, true);
+  assert.equal(createRes.threadId, 9001);
+  assert.deepEqual(calls.map((c) => c.method), ['GET', 'POST']);
+
+  // Mock PATCH idempotent update when thread marker already exists
+  const patchCalls = [];
+  const updateRes = await postAdoPrComment({
+    baseAtlas: atlas,
+    targetAtlas: atlas,
+    env: adoEnv,
+    fetchImpl: async (url, opts) => {
+      patchCalls.push({ method: opts.method, url });
+      if (opts.method === 'GET') {
+        return {
+          ok: true,
+          json: async () => ({
+            value: [{ id: 777, comments: [{ id: 1, content: '<!-- dataverse-solution-atlas-pr-report --> old' }] }],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ id: 1 }) };
+    },
+  });
+  assert.equal(updateRes.updated, true);
+  assert.equal(updateRes.threadId, 777);
+  assert.deepEqual(patchCalls.map((c) => c.method), ['GET', 'PATCH']);
+
+  // Verify Azure Pipelines YAML, GitHub Code Scanning SARIF workflow, and XrmToolBox LiveMetadataScanner
+  const adoYml = fs.readFileSync(path.join(ROOT, 'integrations', 'azure-devops', 'azure-pipelines.yml'), 'utf8');
+  assert.ok(adoYml.includes('post-ado-pr-comment.mjs'));
+  assert.ok(adoYml.includes('--format html'));
+
+  const sarifYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'code-scanning-sarif.yml'), 'utf8');
+  assert.ok(sarifYml.includes('github/codeql-action/upload-sarif@v3'));
+
+  const liveCs = fs.readFileSync(path.join(ROOT, 'integrations', 'xrmtoolbox', 'LiveMetadataScanner.cs'), 'utf8');
+  assert.ok(liveCs.includes('sdkmessageprocessingstep'));
+  assert.ok(liveCs.includes('asyncautodelete'));
+  assert.ok(liveCs.includes('msdyn_componentlayer'));
 });

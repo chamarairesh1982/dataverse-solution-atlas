@@ -1,0 +1,63 @@
+# Turnkey Azure DevOps Pipeline for Dataverse Solution Atlas
+# Audits any Dynamics 365 / Power Platform .zip or unpacked solution folder,
+# publishes an offline Executive HTML Report + SARIF 2.1.0 artifact, and posts
+# Health Score, Blast Radius & Security Role Privilege Drift directly to Azure Repos PRs.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  SOLUTION_SOURCE: 'sample-solution'          # Path to your unpacked solution folder or Solution.zip
+  BASE_ATLAS_PATH: '$(Build.SourcesDirectory)/baseline/atlas.json'
+  FAIL_ON_SEVERITY: 'critical'                # critical | high | medium
+
+steps:
+  - checkout: self
+    fetchDepth: 0
+
+  - task: NodeTool@0
+    displayName: 'Use Node.js 22.x'
+    inputs:
+      versionSpec: '22.x'
+
+  - script: |
+      mkdir -p $(Build.ArtifactStagingDirectory)/atlas
+      node src/cli.mjs build --source "$(SOLUTION_SOURCE)" --out "$(Build.ArtifactStagingDirectory)/atlas"
+      node src/cli.mjs report --atlas "$(Build.ArtifactStagingDirectory)/atlas/atlas.json" --format html --out "$(Build.ArtifactStagingDirectory)/atlas/executive-report.html"
+      node src/cli.mjs report --atlas "$(Build.ArtifactStagingDirectory)/atlas/atlas.json" --format sarif --out "$(Build.ArtifactStagingDirectory)/atlas/dataverse-atlas.sarif"
+      node src/cli.mjs advisor --atlas "$(Build.ArtifactStagingDirectory)/atlas/atlas.json" --format md > "$(Build.ArtifactStagingDirectory)/atlas/solution-split-blueprint.md"
+    displayName: 'Build Atlas, Executive HTML Report, SARIF & Split Blueprint'
+
+  - script: |
+      if [ -f "$(BASE_ATLAS_PATH)" ]; then
+        node integrations/azure-devops/post-ado-pr-comment.mjs \
+          --base "$(BASE_ATLAS_PATH)" \
+          --target "$(Build.ArtifactStagingDirectory)/atlas/atlas.json"
+      else
+        echo "No baseline atlas.json found at $(BASE_ATLAS_PATH); skipping PR diff comment."
+      fi
+    displayName: 'Post ALM & Security Role Privilege Drift Comment to Azure Repos PR'
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+  - task: PublishBuildArtifacts@1
+    displayName: 'Publish Executive HTML Report & SARIF Artifacts'
+    condition: always()
+    inputs:
+      PathtoPublish: '$(Build.ArtifactStagingDirectory)/atlas'
+      ArtifactName: 'DataverseSolutionAtlas'
+
+  - script: |
+      node src/cli.mjs audit --atlas "$(Build.ArtifactStagingDirectory)/atlas/atlas.json" --fail-on "$(FAIL_ON_SEVERITY)"
+    displayName: 'Enforce Dataverse ALM Quality Gate'

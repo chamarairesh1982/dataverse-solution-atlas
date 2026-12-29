@@ -156,6 +156,39 @@ export function buildFixRecipe(finding, atlas) {
       after = '// Resolve reference record by stable logical code instead of a hardcoded GUID:\nSet(varDefaultConfig, LookUp(Configurations, \'Config Code\' = "DEFAULT_APPROVAL"))';
       break;
     }
+    case 'UNSUPPORTED_DOM_MANIPULATION': {
+      language = 'javascript';
+      before = 'window.parent.document.getElementById("header_crmFormSelector").style.display = "none";';
+      after = '// Use supported Client API or PCF control instead of internal DOM manipulation:\nvar formContext = executionContext.getFormContext();\nformContext.getControl("contoso_field")?.setVisible(false);';
+      break;
+    }
+    case 'SYNC_XHR_IN_WEBRESOURCE': {
+      language = 'javascript';
+      before = 'var req = new XMLHttpRequest();\nreq.open("GET", url, false);\nreq.send();';
+      after = '// Use async Xrm.WebApi with explicit $select instead of blocking the UI thread:\nconst account = await Xrm.WebApi.retrieveRecord("account", accountId, "?$select=creditlimit,name");';
+      break;
+    }
+    case 'SYNC_PLUGIN_ON_RETRIEVE_MULTIPLE': {
+      language = 'xml';
+      after = '<!-- Avoid synchronous RetrieveMultiple plugins; enforce row visibility with Security Roles, Column Security Profiles, or a filtered View / Virtual Table. -->';
+      break;
+    }
+    case 'CLASSIC_WORKFLOW_OR_DIALOG_DEPRECATION': {
+      language = 'text';
+      after = 'Migrate Classic Workflow/Dialog -> Power Automate Cloud Flow (async, with explicit filteringattributes) or C# / Low-Code Plugin (if transactional synchronous execution is required).';
+      break;
+    }
+    case 'PLUGIN_STEP_MISSING_ASYNC_AUTO_DELETE': {
+      language = 'xml';
+      before = '<AsyncAutoDelete>0</AsyncAutoDelete>';
+      after = '<AsyncAutoDelete>1</AsyncAutoDelete>';
+      break;
+    }
+    case 'DISABLED_AUTOMATION_IN_SOLUTION': {
+      language = 'text';
+      after = 'Turn on and validate the Cloud Flow / Plugin Step / Business Rule before exporting, or remove unused draft automations from the release solution.';
+      break;
+    }
     default:
       break;
   }
